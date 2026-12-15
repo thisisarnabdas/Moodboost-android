@@ -1,108 +1,115 @@
-# Moodboost for Android (lightweight C++ + QML port)
+<div align="center">
 
-A fast, small, offline-first Android port of the desktop Moodboost app
-(Qt Widgets, Windows/Linux). Everything essential is re-implemented in a
-slim Qt Quick stack:
+# 🌿 Moodboost Android
 
-- **C++ core** (`src/`): one `AppController` facade over a tiny `Database`
-  layer (QtSql/SQLite, prepared statements, WAL). Only these Qt modules are
-  linked: `Core Gui Quick QuickControls2 Sql Network`.
-- **QML UI** (`qml/`): lazy-loaded pages (StackView), Material style,
-  custom Canvas chart (no QtCharts), games in pure QML/JS.
-- **Bundled offline content** (`data/`): affirmations, gratitude prompts,
-  helplines and crisis phrases copied from the desktop app.
+### Your calm little space, right in your pocket 📱💚
 
-## Features
+**Track your mood · Journal your thoughts · Breathe · Play · Talk to a private AI friend**
 
-| Area | What you get |
-| --- | --- |
-| Home | 12-mood check-in with notes, streak/longest/total/open-tasks, daily affirmation, recent entries |
-| Journal | Full check-in history with delete |
-| Tasks | Priority, due dates, All/Today/Done filters, progress bar |
-| Calm | Box (4-4-4-4) & Calm (4-7-8) breathing with animation, gratitude journal with 60 prompts |
-| Games | Tic Tac Toe, Memory Match, 2048, Snake — offline, best scores on-device |
-| Insights | 7-day mood chart (Canvas), mood distribution, streak milestones (3…365d) |
-| Companion | On-device LLM chat (llama.cpp b13023, SmolLM2-1.7B-Instruct Q4_K_M only — the same single supported model as desktop main, SHA-256 verified, ≥3 GB RAM gate) behind the desktop's deterministic safety pipeline (CrisisClassifier + SafetyFilter: crisis/injection/advice/supportive/language-gate fixed texts, buffered output, fail-closed). No model/RAM → templates-only notice; safety paths always work. Includes AI reflection for gratitude entries |
-| Tor chat | Anonymous fixed `.onion` IRC room (**#moodboost-community**) over bundled in-process Tor (libtor.so), random nickname, ephemeral messages |
-| Library | Mood-matched free books/talks/audio from archive.org (online only, opens in browser) |
-| More | Dark mode, optional PIN lock (+ auto-lock in background), JSON export/copy, wipe-all, support |
+[![Latest Release](https://img.shields.io/github/v/release/thisisarnabdas/Moodboost-android?style=for-the-badge&color=0F766E)](https://github.com/thisisarnabdas/Moodboost-android/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/thisisarnabdas/Moodboost-android/build.yml?style=for-the-badge&label=build)](https://github.com/thisisarnabdas/Moodboost-android/actions)
+[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-ARM64-brightgreen?style=for-the-badge&logo=android)](https://github.com/thisisarnabdas/Moodboost-android/releases/latest)
 
-## Native extras: AI model & Tor (how they fit "lightweight")
+**No accounts. No ads. No tracking. Your data stays on your phone.** 🔒
 
-- **AI model is not bundled in the APK.** The Companion tab downloads the
-  same single supported GGUF model as desktop main (**SmolLM2-1.7B-Instruct
-  Q4_K_M**, 1.06 GB, SHA-256 verified; needs ≥3 GB RAM). llama.cpp (same
-  pinned tag `b13023` as the desktop app) is compiled in statically and
-  runs generation on the CPU with no network (2048 context, 400-token chat
-  replies, penalties → top-p 0.9 → temp 0.7 sampling, ChatML prompts).
-  Until a model is downloaded, the deterministic safety templates still
-  answer safety/advice/language-gate messages and other chat gets the
-  templates-only notice; crisis text always gets the fixed safe reply,
-  and model output passes the safety filter before display.
-- **Tor is bundled as `libtor.so`** (Guardian Project tor-android
-  0.4.9.18.1, see `third_party/tor/NOTICE.md`) and runs **in-process**
-  (`tor_main` on a thread) because Android forbids executing extracted
-  binaries. It starts only when you tap “Start Tor & join”, bootstraps
-  circuits, then the IRC client connects over SOCKS5h to the fixed
-  `.onion` room. Disconnecting leaves the IRC room; Tor itself stops
-  when the app process closes (in-process `tor_main` has no clean stop).
-- Still not ported: the Internet Archive in-app media player (Library
-  opens items in the browser) and the desktop SQLCipher/Botan vault
-  stack (see security model below).
+[⬇️ Download the APK](https://github.com/thisisarnabdas/Moodboost-android/releases/latest) · [✨ See what's new](https://github.com/thisisarnabdas/Moodboost-android/releases/tag/v1.1.0) · [🖥️ Desktop Moodboost](https://github.com/thisisarnabdas/MoodBoost)
 
-## Privacy & security model (v1)
+</div>
 
-- No accounts, ads, analytics or tracking. No network use except the
-  Library page's archive.org search (and links you tap).
-- Data lives in a plain SQLite database inside **Android app-private
-  storage** (`allowBackup=false`), readable only by this app on a
-  non-rooted device.
-- Optional **PIN lock**: salted, 60k-round iterated SHA-256 verifier in
-  the DB; locks on start and when backgrounded. This gates the UI — it is
-  **not** SQLCipher-grade encryption of the database like the desktop
-  vault. Roadmap: optional SQLCipher (arm64) profile if strong at-rest
-  encryption is required on Android.
+---
 
-## Build (local, Windows)
+## 📸 Screenshots
 
-Toolchain used here (all portable, under your user profile):
+### ☀️ Light mode
 
-- Qt 6.8.3 for Android `arm64-v8a` (+ desktop host tools) via `aqtinstall`
-- Android SDK (platforms;android-35, build-tools;35.0.0, NDK 26.3.11584864)
-- JDK 17 (Temurin)
-- CMake + Ninja (CLion-bundled copies work)
+| Home | Journal | Tasks | Games | 2048 |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/light-home.png" width="200"> | <img src="docs/screenshots/light-journal.png" width="200"> | <img src="docs/screenshots/light-tasks.png" width="200"> | <img src="docs/screenshots/light-games.png" width="200"> | <img src="docs/screenshots/light-2048.png" width="200"> |
+
+### 🌙 Dark mode
+
+| Home | Journal | Tasks | Games | 2048 |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/dark-home.png" width="200"> | <img src="docs/screenshots/dark-journal.png" width="200"> | <img src="docs/screenshots/dark-tasks.png" width="200"> | <img src="docs/screenshots/dark-games.png" width="200"> | <img src="docs/screenshots/dark-2048.png" width="200"> |
+
+---
+
+## 💚 What is Moodboost?
+
+Moodboost is a gentle wellness companion that lives entirely on your phone. Check in with your mood in seconds, write a few honest lines, tick off small tasks, take a breathing break, play a calming game — and watch your streaks grow. 🌱
+
+Everything is **private by design**: your journal is encrypted with a master passphrase, there's no account to create, and nothing leaves your phone unless *you* export a backup.
+
+It is the Android sibling of the [desktop Moodboost app](https://github.com/thisisarnabdas/MoodBoost) — same vault format, so your data can travel between phone and computer freely.
+
+---
+
+## ✨ Features you'll love
+
+|  | Feature | What's inside |
+|---|---|---|
+| 🏠 | **Home** | Daily affirmation first, then your streaks 🔥, a 12-mood check-in, notes, and picks matched to your mood |
+| 📔 | **Journal** | Log entries right from the Journal tab, edit or delete them anytime, and get an optional gentle **AI reflection** on your entry |
+| ✅ | **Tasks + Focus Timer** | Priorities, due dates, tags, search, sorting, drag-free reordering — plus a 25-minute Pomodoro so one small step at a time feels doable 🍅 |
+| 📈 | **Analytics** | Your mood patterns at a glance: distribution, 7-day trend, best days and streak milestones |
+| 🎮 | **Games** | Tic Tac Toe, Memory Match, Snake, Minesweeper, Tetris and 2048 — offline, touch-friendly, with best scores saved |
+| 🏅 | **Achievements** | 15 little badges to collect as you build your streaks and clear games |
+| 🫁 | **Breathe with me** | Guided breathing on its own calm page |
+| 🙏 | **Gratitude journal** | Daily prompts and space to notice the good things |
+| 🤖 | **AI Companion** | A supportive listener that runs **100% on your phone** (optional 1 GB model download, same model as desktop). Safety-first: crisis, medical-advice, and injection handling always works, even without the model |
+| 🧅 | **Anonymous Tor chat** | A friendly `.onion` community room over built-in Tor — fresh nickname every time, no names |
+| 📚 | **Library** | Free books, talks and audio from archive.org, matched to your mood |
+| 🆘 | **Support** | Real helplines, always a tap away |
+
+---
+
+## 🚀 Quick start
+
+1. **Download** the APK from the [latest release](https://github.com/thisisarnabdas/Moodboost-android/releases/latest) (Android 9+, ARM64 — basically every modern phone).
+2. **Install** it (allow "install from unknown sources" for your browser/files app if prompted).
+3. **Create your vault** — pick a display name and a strong master passphrase. That's it. Welcome aboard! 👋
+
+> 💡 Forgot the passphrase? There is no recovery by design — that's what makes it private. Keep an encrypted `.mbbackup` somewhere safe.
+
+---
+
+## 🔐 Your data, your rules
+
+- **Encrypted vault:** SQLCipher (AES-256) with an Argon2id-derived key from your master passphrase — the *same* format as desktop. Auto-locks when the app goes to the background.
+- **Seamless with desktop:** copy the `moodboost.db` + `vault.meta` pair (or use a `.mbbackup` file) between phone and PC, and either app opens it with the same passphrase. Export publishes to your shared **Downloads** folder; import finds it there, in the app folder, or via the system file picker.
+- **No accounts, no ads, no analytics.** Network is used only when you ask for it (Library suggestions, AI model download, Tor chat).
+
+---
+
+## 🛠️ Build it yourself (for curious humans)
+
+You only need this if you want to tinker. The app is C++17 + QML (Qt 6.8.3, Android ARM64 only), NDK 26.3, JDK 17, Android SDK 35:
 
 ```powershell
-# one-time toolchain setup equivalent to tools/setup-android.ps1 used for this build
+# Windows (portable toolchains under your user profile)
 .\build-apk.ps1
 ```
 
-`build-apk.ps1` configures with the Qt Android toolchain
-(`android_arm64_v8a` only — smallest APK), builds the
-`MoodBoostAndroid_apk` target, and copies the debug-signed APK to
-`dist\Moodboost-android-arm64-v8a.apk`.
+GitHub Actions builds it too — push to `main` and watch the [Build APK workflow](https://github.com/thisisarnabdas/Moodboost-android/actions) produce a signed release APK automatically. ⚙️
 
-Package: `io.moodboost.android`, minSdk 28, targetSdk 35, single ABI
-(`arm64-v8a`, covers virtually all modern phones).
+---
 
-## Project layout
+## 🤝 Credits
 
-```text
-Moodboost-Android/
-├── CMakeLists.txt
-├── build-apk.ps1            # local one-command APK build
-├── android/
-│   └── AndroidManifest.xml  # QtActivity, INTERNET, no backup
-├── data/                    # affirmations, gratitude prompts, helplines, crisis phrases
-├── qml/                     # Main + pages + Theme/Card/PageHeader + 4 games
-└── src/
-    ├── main.cpp             # QGuiApplication + QML engine (Material style)
-    ├── AppController.*      # QML-facing facade (properties + invokables)
-    └── Database.*           # SQLite schema + repositories (moods/tasks/gratitude/chat/settings)
-```
+- **Creator & Lead Developer:** Arnab Das
+- Built with open-source projects we love: Qt 6, SQLCipher & SQLite, Botan, llama.cpp / GGML, Tor, and the Internet Archive.
 
-## License
+## 📄 License
 
-GPL-3.0-or-later, same as the desktop app. See `LICENSE`.
-Bundled content is ported from Moodboost desktop (same license).
-Supports: findahelpline.com (see Support page).
+GPL-3.0-or-later — see [LICENSE](LICENSE). Free as in freedom. 🕊️
+
+---
+
+<div align="center">
+
+Made with 💚 for calmer days.
+
+*The companion is here to listen — it is not a replacement for care from a person. If you are struggling, please reach out to the helplines in the Support tab.*
+
+</div>
