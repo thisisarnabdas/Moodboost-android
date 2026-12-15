@@ -8,7 +8,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(MoodboostAndroid
-    VERSION 1.0.0
+    VERSION 1.1.0
     DESCRIPTION "Private, offline-first mood/journal companion for Android"
     LANGUAGES C CXX
 )
@@ -191,8 +191,8 @@ if(ANDROID)
         QT_ANDROID_EXTRA_LIBS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/tor/libtor.so;${CMAKE_CURRENT_SOURCE_DIR}/third_party/openssl/arm64-v8a/libssl.so;${CMAKE_CURRENT_SOURCE_DIR}/third_party/openssl/arm64-v8a/libcrypto.so;${CMAKE_CURRENT_SOURCE_DIR}/third_party/openssl/arm64-v8a/libssl_3.so;${CMAKE_CURRENT_SOURCE_DIR}/third_party/openssl/arm64-v8a/libcrypto_3.so"
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
         QT_ANDROID_PACKAGE_NAME "io.moodboost.android"
-        QT_ANDROID_VERSION_CODE 1
-        QT_ANDROID_VERSION_NAME "1.0.0"
+        QT_ANDROID_VERSION_CODE 2
+        QT_ANDROID_VERSION_NAME "1.1.0"
         QT_ANDROID_TARGET_SDK_VERSION 35
         QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_SDK_BUILD_TOOLS_REVISION "35.0.0"

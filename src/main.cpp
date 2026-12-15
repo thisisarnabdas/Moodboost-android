@@ -51,7 +51,7 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Moodboost"));
     app.setApplicationDisplayName(QStringLiteral("Moodboost"));
-    app.setApplicationVersion(QStringLiteral("1.0.0"));
+    app.setApplicationVersion(QStringLiteral("1.1.0"));
     app.setOrganizationName(QStringLiteral("MoodBoost"));
     app.setOrganizationDomain(QStringLiteral("io.moodboost"));
 

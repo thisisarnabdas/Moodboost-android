@@ -15,7 +15,7 @@ Item {
     property var prevBoard: []
     property int prevScore: 0
     property bool hasUndo: false
-    property string status: "Swipe (or use arrow keys) to merge tiles."
+    property string status: "Swipe or tap the arrows to merge tiles."
 
     function tileColor(v) {
         switch (v) {
@@ -182,7 +182,7 @@ Item {
         over = false;
         won = false;
         hasUndo = false;
-        status = "Swipe (or use arrow keys) to merge tiles.";
+        status = "Swipe or tap the arrows to merge tiles.";
         addRandom();
         addRandom();
         shownBoard = board.slice();
@@ -296,6 +296,40 @@ Item {
                         } else {
                             root.move(dy > 0 ? "down" : "up");
                         }
+                    }
+                }
+            }
+
+            // D-pad (reliable on touch screens, same as Snake)
+            ColumnLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 6
+                Button {
+                    text: "▲"
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 76
+                    Layout.preferredHeight: 52
+                    onClicked: root.move("up")
+                }
+                RowLayout {
+                    spacing: 6
+                    Button {
+                        text: "◀"
+                        Layout.preferredWidth: 76
+                        Layout.preferredHeight: 52
+                        onClicked: root.move("left")
+                    }
+                    Button {
+                        text: "▼"
+                        Layout.preferredWidth: 76
+                        Layout.preferredHeight: 52
+                        onClicked: root.move("down")
+                    }
+                    Button {
+                        text: "▶"
+                        Layout.preferredWidth: 76
+                        Layout.preferredHeight: 52
+                        onClicked: root.move("right")
                     }
                 }
             }

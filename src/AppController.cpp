@@ -1933,19 +1933,6 @@ void AppController::wipeAll() {
 
 // ---- Misc ----------------------------------------------------------------
 
-QString AppController::exportJson() {
-    if (!ensureDb()) {
-        return QStringLiteral("{}");
-    }
-    QJsonObject root;
-    root.insert(QStringLiteral("app"), QStringLiteral("Moodboost Android export"));
-    root.insert(QStringLiteral("exportedAt"), QDateTime::currentDateTime().toString(Qt::ISODate));
-    root.insert(QStringLiteral("moods"), QJsonArray::fromVariantList(m_db.fetchMoods()));
-    root.insert(QStringLiteral("tasks"), QJsonArray::fromVariantList(m_db.fetchTasks()));
-    root.insert(QStringLiteral("gratitude"), QJsonArray::fromVariantList(m_db.fetchGratitude()));
-    return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Indented));
-}
-
 QString AppController::debugInfoText() const {
     // Desktop About > Debug Info tab (MainWindow::onOpenAboutDialog),
     // adapted to Android values.

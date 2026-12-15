@@ -179,47 +179,9 @@ Item {
                 spacing: 10
                 Label { text: "Your data"; color: Theme.text; font.pixelSize: 17; font.bold: true }
                 Label {
-                    text: "Everything is stored only on this phone (app-private storage). Export a readable JSON backup whenever you like."
+                    text: "Everything is stored only on this phone (app-private storage). Use an encrypted .mbbackup above to back up or move your data."
                     color: Theme.subtext; font.pixelSize: 12; wrapMode: Text.Wrap
                     Layout.fillWidth: true
-                }
-                TextArea {
-                    id: exportArea
-                    visible: text.length > 0
-                    Layout.fillWidth: true
-                    implicitHeight: 150
-                    readOnly: true
-                    wrapMode: TextArea.Wrap
-                    font.pixelSize: 11
-                    background: Rectangle {
-                        radius: 10
-                        color: Theme.chip
-                        border.color: Theme.border
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    Button {
-                        text: "Export JSON"
-                        flat: true
-                        onClicked: exportArea.text = app.exportJson()
-                    }
-                    Button {
-                        visible: exportArea.text.length > 0
-                        text: "Copy backup"
-                        flat: true
-                        onClicked: {
-                            app.copyText(exportArea.text);
-                            copyMsg.visible = true;
-                        }
-                    }
-                }
-                Label {
-                    id: copyMsg
-                    visible: false
-                    text: "Copied. Paste it somewhere safe."
-                    color: Theme.primary; font.pixelSize: 13
                 }
                 Button {
                     text: "Erase everything…"
@@ -236,7 +198,7 @@ Item {
                 spacing: 6
                 Label { text: "About Moodboost Android"; color: Theme.text; font.pixelSize: 17; font.bold: true }
                 Label {
-                    text: "Version 1.0.0. Offline first. No accounts, ads or tracking.\n\n"
+                    text: "Version 1.1.0. Offline first. No accounts, ads or tracking.\n\n"
                         + "This is a lighter Android version of the desktop app. It keeps the parts people use every day: mood journal, streaks, "
                         + "tasks, breathing, gratitude, games, inspiration and support.\n\n"
                         + "It also includes the on-device AI companion. Download SmolLM2-1.7B-Instruct Q4_K_M, the same model used on desktop, "
@@ -302,11 +264,7 @@ Item {
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 360)
         standardButtons: Dialog.Yes | Dialog.No
-        onAccepted: {
-            app.wipeAll();
-            exportArea.text = "";
-            copyMsg.visible = false;
-        }
+        onAccepted: app.wipeAll()
         Label {
             text: "This permanently deletes all moods, tasks, gratitude entries and chats on this phone. This cannot be undone."
             wrapMode: Text.Wrap

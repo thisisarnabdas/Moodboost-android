@@ -162,7 +162,6 @@ public:
     Q_INVOKABLE void wipeAll();
 
     // Misc
-    Q_INVOKABLE QString exportJson();
     Q_INVOKABLE bool copyText(const QString &text);
     Q_INVOKABLE int bestScore(const QString &game);
     Q_INVOKABLE void submitScore(const QString &game, int score);
