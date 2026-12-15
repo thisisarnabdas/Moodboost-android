@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🌿 Moodboost Android
+<img src="qml/assets/app_logo.png" width="110" alt="Moodboost logo">
+
+# Moodboost Android
 
 ### Your calm little space, right in your pocket 📱💚
 
