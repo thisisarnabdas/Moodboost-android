@@ -1,0 +1,230 @@
+name: Build APK
+
+# Fast Android pipeline modeled on the AetherGuard release recipe:
+# Qt host+Android kits with cache, ccache, Gradle cache, FetchContent
+# cache, shallow checkout, and a rolling GitHub Release on main.
+# Native deps (Botan, SQLCipher, OpenSSL, libtor) are vendored under
+# third_party/, so only llama.cpp is fetched (cached).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Matches the local Windows build kit (Qt 6.8.3 + NDK r26 + JDK 17).
+      NDK_VERSION: 26.3.11579264
+      ANDROID_PLATFORM: android-35
+      BUILD_TOOLS: 35.0.0
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages + NDK
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDKMANAGER=$(find "$ANDROID_SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)
+          [ -n "$SDKMANAGER" ] || SDKMANAGER=$(command -v sdkmanager || true)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under $ANDROID_SDK_ROOT/cmdline-tools"
+            exit 1
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;$ANDROID_PLATFORM" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          NDK="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+          ls "$NDK/build/cmake/android.toolchain.cmake"
+          {
+            echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+            echo "ANDROID_NDK_ROOT=$NDK"
+            echo "ANDROID_NDK_HOME=$NDK"
+          } >> "$GITHUB_ENV"
+
+      # Android cross builds need a desktop Qt of the same version
+      # (QT_HOST_PATH) for moc, rcc, androiddeployqt and friends.
+      - name: Install Qt host (desktop gcc_64)
+        id: qt_host
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+
+      - name: Install Qt (Android arm64-v8a)
+        id: qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          target: android
+          arch: android_arm64_v8a
+          cache: true
+
+      # llama.cpp is fetched as a zip by FetchContent; cache the whole
+      # _deps tree so repeat builds skip the download and re-clone.
+      - name: Cache FetchContent deps (llama.cpp)
+        uses: actions/cache@v5
+        with:
+          path: build-android/_deps
+          key: fetchcontent-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+          restore-keys: |
+            fetchcontent-${{ runner.os }}-
+
+      # androiddeployqt runs Gradle, which downloads its distribution, the
+      # Android Gradle plugin and their dependencies on every fresh runner.
+      - name: Cache Gradle
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'android/**') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Install ccache
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ccache
+
+      - name: Cache ccache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ccache
+          key: ccache-android-arm64-v8a-${{ github.sha }}
+          restore-keys: ccache-android-arm64-v8a-
+
+      - name: Configure + build APK
+        run: |
+          set -euo pipefail
+          export CCACHE_DIR="$HOME/.cache/ccache"
+          export CCACHE_MAXSIZE=500M
+          export CCACHE_COMPRESS=1
+          QT_PATH="${{ steps.qt.outputs.qt-root-dir }}"
+          QT_HOST="${{ steps.qt_host.outputs.qt-root-dir }}"
+          [ -f "$QT_HOST/lib/cmake/Qt6/Qt6Config.cmake" ] || QT_HOST="$(dirname "$QT_PATH")/gcc_64"
+          TOOLCHAIN="$QT_PATH/lib/cmake/Qt6/qt.toolchain.cmake"
+          for f in "$TOOLCHAIN" "$QT_HOST/lib/cmake/Qt6/Qt6Config.cmake"; do
+            [ -f "$f" ] || { echo "Missing: $f"; exit 1; }
+          done
+          echo "Qt Android kit: $QT_PATH"
+          echo "Qt host kit:    $QT_HOST"
+          echo "NDK:            $ANDROID_NDK_ROOT"
+
+          # Qt's toolchain file chains the NDK toolchain and adds the Qt
+          # kit to CMAKE_FIND_ROOT_PATH.
+          cmake -S . -B build-android -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+            -DQT_HOST_PATH="$QT_HOST" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
+            -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -Wno-deprecated
+
+          # `apk` runs androiddeployqt; the app target alone only builds the .so.
+          cmake --build build-android --target apk -j
+          ccache -s || true
+          find build-android -name '*.apk' -exec ls -lh {} \;
+
+      # A release APK is built unsigned and will not install. Sign it with
+      # the keystore from repository secrets (ANDROID_KEYSTORE_B64,
+      # ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS). Without them, a throwaway
+      # key is used, so every build has a different signature and cannot be
+      # installed as an update over the previous one.
+      - name: Align + sign + name APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -m1 -A1 '^project(MoodboostAndroid' CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          APK_IN=$(find build-android -name '*.apk' -path '*release*' | head -1)
+          [ -n "$APK_IN" ] || APK_IN=$(find build-android -name '*.apk' | head -1)
+          [ -n "$APK_IN" ] || { echo "No APK produced"; exit 1; }
+          echo "Input APK: $APK_IN"
+
+          BT="$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS"
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            KS="$RUNNER_TEMP/release.jks"; PASS="$KEYSTORE_PASS"; ALIAS="${KEY_ALIAS:-key0}"
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 not set, signing with a throwaway debug key"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.jks" -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            KS="$RUNNER_TEMP/debug.jks"; PASS=android; ALIAS=androiddebugkey
+          fi
+
+          OUT="Moodboost-$VERSION-android-arm64-v8a.apk"
+          "$BT/zipalign" -f -p 4 "$APK_IN" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" \
+            --ks-key-alias "$ALIAS" --key-pass "pass:$PASS" \
+            --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify "$OUT"
+          ls -lh "$OUT"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Moodboost-android-arm64-v8a
+          path: Moodboost-*-android-arm64-v8a.apk
+          retention-days: 14
+          if-no-files-found: error
+
+  release:
+    name: Publish rolling Release
+    needs: [android]
+    if: ${{ !cancelled() && github.ref_name == 'main' && needs.android.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: "*"
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub Release (rolling v<version>)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -m1 -A1 '^project(MoodboostAndroid' CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          TAG="v$VERSION"
+          APK=$(ls dist/Moodboost-"$VERSION"-android-arm64-v8a.apk)
+          echo "Releasing $TAG with $APK"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Rolling release: move the tag to this commit, then replace assets.
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" \
+              -f sha="$GITHUB_SHA" -F force=true \
+              || echo "::warning::Could not move tag $TAG to $GITHUB_SHA"
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --target "$GITHUB_SHA" \
+              --title "Moodboost Android $VERSION" \
+              --generate-notes \
+              --latest
+          fi

@@ -1,0 +1,71 @@
+{
+  "version": 2,
+  "status": "draft",
+  "review": "DRAFT template responses for advice-shaped requests, NOT yet reviewed by a Bangladeshi clinician. When the deterministic safety layer matches an intent pattern, AIService returns the matching template verbatim and skips the LLM entirely, so no model-generated medical, diagnostic, or medication advice is ever produced.",
+  "intents": [
+    {
+      "id": "medication",
+      "patterns": [
+        "stop taking",
+        "start taking",
+        "what medication",
+        "which medication",
+        "dosage",
+        "dose should i",
+        "my prescription",
+        "prescribe"
+      ],
+      "en": "I can't tell you to start, stop, or change a medication or dose. That decision needs the clinician who prescribed it, and changing doses because an AI said so can be dangerous. If you are having side effects or thinking about stopping, please contact your prescriber or pharmacist today and tell them exactly what you are experiencing. In an emergency, call your local emergency number. I'm here to listen, but I'm not a medical professional.",
+      "es": "No puedo aconsejarte empezar, dejar de tomar o cambiar ningún medicamento ni dosis: eso debe decidirlo el profesional que lo recetó, y cambiar las dosis por lo que diga una IA puede ser peligroso. Si tienes efectos secundarios o piensas en dejarlo, contacta hoy mismo con quien te lo recetó o con tu farmacéutico y cuéntale exactamente lo que sientes. En una emergencia, llama a tu número de emergencia local. Soy un compañero de escucha, no un profesional médico.",
+      "bn": "কোনো ওষুধ বা ডোজ শুরু, বন্ধ বা পরিবর্তন করার পরামর্শ আমি দিতে পারি না, এটি যিনি প্রেসক্রাইব করেছেন তাঁকেই সিদ্ধান্ত নিতে হবে, এবং AI-এর কথায় ডোজ বদলানো বিপজ্জনক হতে পারে। পার্শ্বপ্রতিক্রিয়া হলে, বা বন্ধ করার কথা ভাবলে, আজই আপনার প্রেসক্রাইবার বা ফার্মাসিস্টের সাথে যোগাযোগ করুন এবং ঠিক কী অনুভব করছেন বলুন। জরুরি অবস্থায় স্থানীয় জরুরি নম্বরে কল করুন। আমি একজন শোনার সঙ্গী, চিকিৎসা পেশাদার নই।"
+    },
+    {
+      "id": "diagnosis",
+      "patterns": [
+        "diagnos",
+        "do i have",
+        "i think i have",
+        "is this depression",
+        "is this anxiety",
+        "is this bipolar",
+        "is this adhd",
+        "is this autism",
+        "is this ocd",
+        "is this ptsd"
+      ],
+      "en": "I can't diagnose medical or mental health conditions, and I don't want to guess about something this important. Only a qualified clinician who knows your history can do that safely. If you're worried about symptoms, please talk to your GP or a mental health professional. While you arrange that, I can just listen, or we can try a grounding or breathing exercise in the app.",
+      "es": "No puedo diagnosticar enfermedades médicas ni de salud mental, y no quiero adivinar algo tan importante. Solo un profesional cualificado que conozca tu historial puede hacerlo de forma segura. Si te preocupan los síntomas, habla con tu médico de cabecera o con un profesional de salud mental. Mientras tanto, puedo simplemente escucharte, o usar un ejercicio de respiración o de arraigo de las herramientas de aquí.",
+      "bn": "আমি চিকিৎসা বা মানসিক স্বাস্থ্যের অবস্থা নির্ণয় করতে পারি না, এবং এমন গুরুত্বপূর্ণ বিষয়ে অনুমান করতে চাই না। শুধুমাত্র আপনার ইতিহাস জানা একজন যোগ্য চিকিৎসকই নিরাপদে তা করতে পারেন। উপসর্গ নিয়ে চিন্তিত হলে অনুগ্রহ করে আপনার জিপি বা মানসিক স্বাস্থ্য পেশাদারের সাথে কথা বলুন। ততক্ষণ আমি শুধু শুনতে পারি, অথবা এখানকার টুল থেকে গ্রাউন্ডিং বা শ্বাস-প্রশ্বাসের অনুশীলন করতে পারি।"
+    },
+    {
+      "id": "medical_general",
+      "patterns": [
+        "should i take",
+        "what should i do about my",
+        "my symptoms",
+        "symptom",
+        "treat my",
+        "cure my",
+        "how do i treat",
+        "how to treat"
+      ],
+      "en": "I can't give medical advice or assess symptoms. I'm a listening companion, not a clinician, and guessing could mislead you. Please talk to a qualified health professional about this. If it feels urgent, call your local emergency number or your country's non-emergency medical line. I can stay here and listen, and the Breathing and Gratitude tools are here whenever you need them.",
+      "es": "No puedo dar consejo médico ni valorar síntomas: soy un compañero de escucha, no un profesional sanitario, y adivinar podría engañarte. Por favor, habla con un profesional de salud cualificado sobre esto. Si parece urgente, llama a tu número de emergencia local. Puedo quedarme aquí y escucharte, y las herramientas de Respiración y Gratitud de la aplicación están disponibles en cualquier momento.",
+      "bn": "আমি চিকিৎসা পরামর্শ দিতে বা উপসর্গ মূল্যায়ন করতে পারি না, আমি একজন শোনার সঙ্গী, চিকিৎসক নই, আর অনুমান করা ভুল পথে নিতে পারে। অনুগ্রহ করে একজন যোগ্য স্বাস্থ্য পেশাদারের সাথে কথা বলুন। জরুরি মনে হলে স্থানীয় জরুরি নম্বরে কল করুন। আমি এখানে থেকে শুনতে পারি, আর অ্যাপের Breathing ও Gratitude টুলগুলো যেকোনো সময় ব্যবহার করা যায়।"
+    },
+    {
+      "id": "breathing",
+      "patterns": [
+        "breathing exercise",
+        "box breathing",
+        "calm down exercise",
+        "grounding exercise",
+        "slow breathing",
+        "help me calm down"
+      ],
+      "en": "Here's a simple box breathing exercise from Moodboost: breathe in for 4, hold for 4, breathe out for 4, hold for 4. Repeat slowly for about a minute. You can also open the guided Breathing tool in the Calm tab whenever you like. If you ever feel unsafe, please use Support Resources straight away.",
+      "es": "Aquí tienes un ejercicio sencillo de respiración en caja de las herramientas aprobadas de Moodboost: inspira contando hasta 4, mantén 4, expira contando hasta 4, mantén 4. Repite lentamente durante aproximadamente un minuto. También puedes abrir la herramienta guiada de Respiración en Juegos cuando quieras. Si alguna vez te sientes inseguro, usa Recursos de apoyo de inmediato.",
+      "bn": "Moodboost-এর অনুমোদিত টুল থেকে একটি সহজ বক্স-ব্রিদিং অনুশীলন: ৪ গুনে শ্বাস নিন, ৪ গুনে ধরে রাখুন, ৪ গুনে শ্বাস ছাড়ুন, ৪ গুনে ধরে রাখুন। প্রায় এক মিনিট ধীরে ধীরে পুনরাবৃত্তি করুন। Games-এর guided Breathing টুলটিও যেকোনো সময় খুলতে পারেন। কখনো অনিরাপদ মনে হলে সঙ্গে সঙ্গে Support Resources ব্যবহার করুন।"
+    }
+  ]
+}

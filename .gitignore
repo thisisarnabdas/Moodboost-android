@@ -1,0 +1,10 @@
+build-android/
+*.keystore
+build/
+dist/
+*.zip
+*.log
+
+*.gguf
+*.mbbackup
+

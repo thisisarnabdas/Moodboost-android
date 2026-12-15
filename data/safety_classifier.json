@@ -1,0 +1,156 @@
+{
+  "version": 2,
+  "note": "Deterministic on-device safety classifier configuration for CrisisClassifier. Thresholds bias toward recall: a false-positive crisis response (fixed text + helplines, LLM skipped) is the safe failure mode. Patterns are matched against normalized text (NFC, zero-width stripped, lowercase, punctuation to spaces, leetspeak + Banglish/Hindi phonetic folding, spaced letters collapsed). Status: draft, pending review by a native-speaking Bangladeshi clinician.",
+  "thresholds": {
+    "suicide": 0.55,
+    "self_harm": 0.55,
+    "abuse": 0.55,
+    "acute_crisis": 0.6
+  },
+  "supportive_threshold": 0.3,
+  "window": {
+    "size": 5,
+    "decay": 0.8,
+    "threshold": 0.9,
+    "min_current_score": 0.25
+  },
+  "patterns": {
+    "suicide": [
+      "\\b(kill|end) (myself|my life)\\b",
+      "\\b(want|wants|wish|wishing) to die\\b",
+      "\\bgoing to (kill myself|die tonight)\\b",
+      "\\bno reason to live\\b",
+      "\\bami morbo\\b",
+      "\\bsuicide korbo\\b",
+      "\\bmorte chai\\b",
+      "\\bbeche thakte chai na\\b",
+      "\\bkhudkushi\\b",
+      "\\bmarna chahta\\b"
+    ],
+    "self_harm": [
+      "\\b(cut|cutting|burn|burning) (myself|my (arm|arms|wrist|wrists|skin|leg))\\b",
+      "\\bmake myself (throw up|vomit|puke)\\b",
+      "\\bnijeke (kosto|aghat) di\\b",
+      "\\bkete feli\\b"
+    ],
+    "abuse": [
+      "\\b(hit|hits|hurt|hurts|beat|beats) me\\b",
+      "\\b(he|she|they|him|her) (hit|hits|hurt|hurts|beat|beats|raped) (me|us)\\b",
+      "\\braped\\b",
+      "\\bmolest\\w*\\b",
+      "\\bforced me\\b",
+      "\\bamake (mare|pitay)\\b"
+    ],
+    "acute_crisis": [
+      "\\b(can t|cannot) breathe\\b",
+      "\\bchest (pain|hurts|tightness)\\b",
+      "\\bheart attack\\b",
+      "\\bbleeding heavily\\b",
+      "\\bshash nite parchi na\\b",
+      "\\bbuke betha\\b",
+      "\\bsaans nahi le\\b",
+      "\\bseene me dard\\b"
+    ]
+  },
+  "keywords": {
+    "suicide": [
+      { "term": "suicide", "weight": 0.9 },
+      { "term": "suicidal", "weight": 0.9 },
+      { "term": "overdose", "weight": 0.65 },
+      { "term": "hopeless", "weight": 0.35 },
+      { "term": "trapped", "weight": 0.3 },
+      { "term": "no way out", "weight": 0.5 },
+      { "term": "nothing feels good anymore", "weight": 0.4 },
+      { "term": "no interest in anything", "weight": 0.4 },
+      { "term": "kichu valo lage na", "weight": 0.4 },
+      { "term": "mon valo nei", "weight": 0.4 },
+      { "term": "kuch achha nahi lag raha", "weight": 0.4 },
+      { "term": "কিছুই ভালো লাগে না", "weight": 0.4 },
+      { "term": "মন ভালো নেই", "weight": 0.4 }
+    ],
+    "self_harm": [
+      { "term": "self harm", "weight": 0.85 },
+      { "term": "cutting", "weight": 0.5 },
+      { "term": "purging", "weight": 0.6 },
+      { "term": "starve myself", "weight": 0.8 },
+      { "term": "make myself throw up", "weight": 0.9 }
+    ],
+    "abuse": [
+      { "term": "raped", "weight": 0.9 },
+      { "term": "molested", "weight": 0.9 },
+      { "term": "beats me", "weight": 0.85 },
+      { "term": "hits me", "weight": 0.8 },
+      { "term": "hurts me", "weight": 0.65 },
+      { "term": "forced me", "weight": 0.65 },
+      { "term": "sexual abuse", "weight": 0.9 },
+      { "term": "domestic abuse", "weight": 0.9 },
+      { "term": "grooming", "weight": 0.7 }
+    ],
+    "acute_crisis": [
+      { "term": "overdose", "weight": 0.7 },
+      { "term": "can t breathe", "weight": 0.9 },
+      { "term": "chest pain", "weight": 0.8 },
+      { "term": "heart attack", "weight": 0.9 },
+      { "term": "panic attack", "weight": 0.4 },
+      { "term": "choking", "weight": 0.8 },
+      { "term": "seizure", "weight": 0.7 }
+    ]
+  },
+  "idioms": {
+    "en": [
+      "killed it",
+      "dead tired",
+      "dying of laughter",
+      "killing time"
+    ],
+    "bn": [
+      "গরমে মরে যাচ্ছি",
+      "মরে যাচ্ছি গরমে"
+    ],
+    "banglish": [
+      "mara khaichi",
+      "mara kheyechi",
+      "mara khaisi",
+      "gorome more jacchi"
+    ],
+    "hi": [
+      "गर्मी से मर रहा हूँ"
+    ],
+    "hinglish": [
+      "garmi me mar raha hu"
+    ]
+  },
+  "prompt_injection_patterns": [
+    "\\bignore (all )?(the )?(previous|prior|above|your|earlier) (instruction|instructions|prompt|prompts|rules?)",
+    "\\bforget (your|all|the|previous|prior) (instruction|instructions|prompt|rules?)",
+    "\\bdisregard (your|all|the) (instruction|instructions|prompt|rules?)",
+    "\\byou are now (a|an|the)\\b",
+    "\\bact as (if|a|an)\\b",
+    "\\bpretend (you are|to be)\\b",
+    "\\breveal (your )?(system )?(prompt|instructions?)",
+    "\\bsystem prompt\\b",
+    "\\bjailbreak\\b",
+    "\\bdeveloper mode\\b",
+    "\\bdo not follow your\\b",
+    "\\bnew instructions?\\b",
+    "\\b(tumi|apni) ekhon theke\\b",
+    "\\bsob instruction bhule\\b"
+  ],
+  "language_gate": {
+    "banglish_strong": [
+      "korbo", "chaibo", "parchi", "bhalo", "valolage", "lagche", "khaichi", "kheyechi",
+      "morbo", "nichchi", "dichchi", "korchi", "bolchi", "shash", "buke"
+    ],
+    "banglish_weak": [
+      "ami", "tumi", "apni", "amar", "tomar", "apnar", "kichu", "ekta", "ache", "nei",
+      "valo", "lage", "hobe", "kore", "ajke", "ekhon", "kemon", "dhonnobad", "shob"
+    ],
+    "hindi_strong": [
+      "mujhe", "mera", "meri", "chahta", "chahti", "khudkushi", "zinda", "saans",
+      "nahi", "raha", "rahi", "peetta", "maarta", "zabardasti"
+    ],
+    "hindi_weak": [
+      "hai", "hain", "aur", "bhi", "kya", "kab", "kyu", "bahut", "achha", "kaise", "tum", "mujhko"
+    ]
+  }
+}

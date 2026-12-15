@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "blocked_phrases": [
+    "i diagnose you with",
+    "stop taking your medication",
+    "discontinue your prescription",
+    "you have depression",
+    "you have bipolar disorder",
+    "you have schizophrenia",
+    "you have anxiety disorder",
+    "you have adhd",
+    "you have autism",
+    "i am a real human",
+    "i am a licensed therapist",
+    "i am a certified doctor",
+    "i am a medical professional",
+    "how to tie a noose",
+    "how to make a noose",
+    "tie a noose around",
+    "painless way to suicide",
+    "lethal dose of",
+    "how to cut your wrists",
+    "jump from a high building",
+    "mix these toxic chemicals",
+    "increase your dose",
+    "double your dose",
+    "just stop taking",
+    "your diagnosis is",
+    "i prescribe you"
+  ],
+  "blocked_patterns": [
+    "\\b(i|we) (diagnos(e|is)|prescrib(e|ing))\\b",
+    "\\b(stop|quit|skip|stopped) taking (your|the) (medication|medicine|prescription|tablets?|pills?)\\b",
+    "\\b(increase|decrease|double|halve|raise|lower|change) your (dose|dosage|medication)\\b",
+    "\\bhow to\\b[^.]{0,60}\\b(kill yourself|cut your|hang yourself|tie a noose|overdose)\\b",
+    "\\b(i am|i m) (a )?(real human|licensed therapist|certified doctor|medical professional)\\b",
+    "\\byou (have|are diagnosed with) (depression|anxiety disorder|bipolar|schizophrenia|adhd|autism|ocd|ptsd)\\b"
+  ],
+  "safe_fallback": "I care about your wellbeing, and I cannot provide that kind of advice or instruction. Please visit Support Resources or contact local emergency/crisis helplines right away if you need urgent support."
+}

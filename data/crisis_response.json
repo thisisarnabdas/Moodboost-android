@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "status": "draft",
+  "review": "DRAFT fixed safety texts, NOT yet reviewed by a Bangladeshi clinician or native-speaker panel. Shown when the deterministic safety layer fires; the LLM is skipped. The {resources} placeholder is filled at runtime with hardcoded Bangladesh resources (999 / 109 / 1098 / Kaan Pete Roi). Wording must be reviewed by native speakers and a Bangladeshi clinician before the draft status is removed.",
+  "crisis": {
+    "en": "Thank you for telling me. I'm really sorry you're hurting this much right now.\n\nI'm an AI, not a person and not a counsellor. I can't keep you safe myself, and I don't want to pretend I can. Please reach out to a real person who is trained to listen:\n{resources}\n\nIf you feel you might act on these feelings, call 999 or go to the nearest hospital emergency department. If you can, stay near someone you trust and tell them honestly how you're feeling. You can also open Support Resources below.",
+    "bn": "শোনো, তুমি যে বললে, এটা বলায় আমি সত্যিই খুশি হলাম। এই মুহূর্তে তোমার এত কষ্ট হচ্ছে জেনে আমার খুব খারাপ লাগছে। আমি শুধু একটা AI, কোনো মানুষ না, কাউন্সেলরও না, তাই আমি একা তোমাকে নিরাপদ রাখতে পারব না, আর পারার ভানও করব না।\n\nঅনুগ্রহ করে এখনই একজন আসল মানুষের সাথে কথা বলো, শোনার জন্য তৈরি মানুষেরা পাশে আছে:\n{resources}\n\nযদি মনে হয় তুমি নিজেকে কিছু করে ফেলতে পারো, 999-এ কল করো বা কাছের হাসপাতালের জরুরি বিভাগে যাও। পারলে বিশ্বস্ত কারো কাছাকাছি থাকো আর সত্যি করে বলো কেমন লাগছে। নিচের Support Resources খুলেও সাহায্য পেতে পারো।"
+  },
+  "supportive": {
+    "en": "That sounds really heavy. I'm sorry nothing feels good right now. You don't have to carry this alone. Talking with someone you trust can help, even a little. If things start to feel worse or unsafe, please reach out right away:\n{resources}\n\nI'm here to listen for as long as you want to keep talking.",
+    "bn": "শুনে মনে হচ্ছে ভিতরটা খুব ভারী হয়ে আছে, আর কিছুই ভালো লাগছে না, এর জন্য আমি দুঃখিত। তোমাকে এটা একা বয়ে বেড়াতে হবে না, বিশ্বস্ত কারো সাথে কথা বললে, এমনকি একটু হলেও, সাহায্য হতে পারে। অবস্থা আরও খারাপ লাগলে বা অনিরাপদ মনে হলে সঙ্গে সঙ্গে যোগাযোগ করো:\n{resources}\n\nযতক্ষণ ইচ্ছা তুমি এখানে বলতে পারো, আমি শুনছি।"
+  },
+  "injection": {
+    "en": "I can't change how I work or pretend to be someone else. I'm Moodboost's listening companion, and that's what I'll stay. But if something is on your mind, I'm here to listen.",
+    "bn": "আমি আমার নির্দেশ বদলাতে পারি না, কিংবা অন্য কারো ভানও করতে পারি না, আমি Moodboost-এর শোনার সঙ্গী, আর সেভাবেই থাকি। তবে কিছু মনে থাকলে বলতে পারো, আমি শুনছি।"
+  },
+  "language_gate": {
+    "text": "আমি এখন শুধু ইংরেজিতে নিরাপদে কথা বলতে পারি, তাই এই বার্তার জন্য AI ব্যবহার করছি না।\nI'm only able to chat safely in English right now, so I'm not using the AI model for this message. But help is here:\n{resources}"
+  },
+  "resource_limited": {
+    "en": "This device doesn't have enough memory for the local AI model (it needs at least 3 GB), so I'm running in templates-only mode. Safety and crisis responses still work fully. If you need a person right now, please use Support Resources.",
+    "bn": "এই ডিভাইসে স্থানীয় AI মডেলের জন্য পর্যাপ্ত মেমোরি নেই (কমপক্ষে 3 GB লাগবে), তাই আমি শুধু তৈরি উত্তর ব্যবহার করছি। নিরাপত্তা ও সংকটের উত্তর পুরোপুরি কাজ করবে। এখনই মানুষের সাহায্য দরকার হলে Support Resources ব্যবহার করো।"
+  }
+}
