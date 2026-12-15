@@ -52,10 +52,12 @@ Item {
             anchors.margins: 24
             spacing: 14
 
-            Text {
-                text: "🌿"
-                font.pixelSize: 54
+            Image {
+                source: "qrc:/qml/assets/app_logo.png"
                 Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 76
+                Layout.preferredHeight: 76
+                fillMode: Image.PreserveAspectFit
             }
             Label {
                 visible: root.mode === "welcome"

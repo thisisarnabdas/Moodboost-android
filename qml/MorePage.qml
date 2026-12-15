@@ -196,7 +196,17 @@ Item {
             Card {
                 Layout.fillWidth: true
                 spacing: 6
-                Label { text: "About Moodboost Android"; color: Theme.text; font.pixelSize: 17; font.bold: true }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Image {
+                        source: "qrc:/qml/assets/app_logo.png"
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 40
+                        fillMode: Image.PreserveAspectFit
+                    }
+                    Label { text: "About Moodboost Android"; color: Theme.text; font.pixelSize: 17; font.bold: true }
+                }
                 Label {
                     text: "Version 1.1.0. Offline first. No accounts, ads or tracking.\n\n"
                         + "This is a lighter Android version of the desktop app. It keeps the parts people use every day: mood journal, streaks, "

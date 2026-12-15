@@ -170,6 +170,13 @@ qt_add_resources(MoodBoostAndroid bundled_data
         data/affirmations_bn.json
 )
 
+# App logo (same artwork as desktop resources/icons/app_logo.png).
+qt_add_resources(MoodBoostAndroid app_logo
+    PREFIX "/"
+    FILES
+        qml/assets/app_logo.png
+)
+
 target_link_libraries(MoodBoostAndroid PRIVATE
     Qt6::Core
     Qt6::Gui
