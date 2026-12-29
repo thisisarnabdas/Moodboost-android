@@ -34,16 +34,16 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(MoodboostAndroid
-    VERSION 1.1.0
+    VERSION 2.0.0
     DESCRIPTION "Private, offline-first mood/journal companion for Android"
     LANGUAGES C CXX
 )
 
 # Keep in sync: project VERSION above, QT_ANDROID_VERSION_* below,
 # android/AndroidManifest.xml, and src/main.cpp setApplicationVersion().
-# (1.1.0 / code 2 retained from the previous tree; bump all four together
-# for the parity release -- see NOTES.md.)
-set(MOODBOOST_ANDROID_VERSION_CODE 2)
+# (2.0.0 / code 3 for the desktop-parity overhaul; bump all four together
+# for future releases -- see NOTES.md.)
+set(MOODBOOST_ANDROID_VERSION_CODE 3)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

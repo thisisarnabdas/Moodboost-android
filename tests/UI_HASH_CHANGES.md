@@ -18,9 +18,14 @@ Manifest hashes regenerated for those three files.
 
 ## Delete-existing-vault option (2026-12-29)
 
-User-approved UI addition in `qml/AuthPage.qml` (only changed QML file):
-an "Existing vault" card with an explicit "Delete existing vault…" button
-and confirmation dialog, shown while `app.vaultExists` on the starting
-screen. `AppController::createVault()` again refuses to overwrite an
-existing vault; the user deletes it first via this option. Manifest hash
-updated for `qml/AuthPage.qml`.
+User-approved UI addition in `qml/AuthPage.qml`: an "Existing vault"
+card with an explicit "Delete existing vault…" button and confirmation
+dialog, shown while `app.vaultExists` on the starting screen.
+`AppController::createVault()` again refuses to overwrite an existing
+vault; the user deletes it first via this option.
+
+## 2.0.0 version bump (2026-12-29)
+
+Copy-only version string update in `qml/MorePage.qml` (1.1.0 -> 2.0.0)
+to match the release. Manifest hashes updated for `qml/AuthPage.qml`
+and `qml/MorePage.qml`.

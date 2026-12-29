@@ -15,7 +15,7 @@
 
 **No accounts, ads, or tracking. Your data stays on your phone.** 🔒
 
-[⬇️ Download the APK](https://github.com/thisisarnabdas/Moodboost-android/releases/latest) · [✨ See what's new](https://github.com/thisisarnabdas/Moodboost-android/releases/tag/v1.1.0) · [🖥️ Desktop Moodboost](https://github.com/thisisarnabdas/Moodboost)
+[⬇️ Download the APK](https://github.com/thisisarnabdas/Moodboost-android/releases/latest) · [✨ See what's new](https://github.com/thisisarnabdas/Moodboost-android/releases/tag/v2.0.0) · [🖥️ Desktop Moodboost](https://github.com/thisisarnabdas/Moodboost)
 
 </div>
 
