@@ -79,7 +79,7 @@ it on every push/PR.
 
 Shared libraries follow the **desktop tree exactly** (Qt 6.12.0,
 llama.cpp v1.2.0 + `cmake/patch_llama_v120.cmake`). Android-only tooling
-is latest-stable exact-pinned in CI/`build-apk.ps1` (NDK r30, JDK 21,
+is latest-stable exact-pinned in CI/`build-apk.xsh` (NDK r30, JDK 21,
 CMake 4.5.2, Ninja 1.13.2, SDK 37/build-tools 37.0.0; Gradle/AGP ship
 with Qt). Vendored artifact pins and known mismatches live in
 `cmake/MoodboostDependencies.cmake` — configure warns on mismatch;

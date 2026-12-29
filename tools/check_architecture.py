@@ -31,7 +31,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 SKIP_PARTS = {"build", "build-android", "build-host-tests", ".git",
               "docs", "third_party", "__pycache__"}
-SOURCE_EXTS = {".h", ".hpp", ".cpp", ".c", ".qml", ".cmake", ".txt", ".yml", ".ps1", ".json"}
+SOURCE_EXTS = {".h", ".hpp", ".cpp", ".c", ".qml", ".cmake", ".txt", ".yml", ".xsh", ".json"}
 
 # Flat src/ file -> (module, layer). New src/ files must be registered
 # here (and in the root CMakeLists.txt module SOURCES) deliberately.
@@ -146,7 +146,7 @@ def main() -> int:
                     errors.append(f"{rel}: forbidden QML import {imp}")
 
         # 2. No deprecated-API escape hatches anywhere in build files.
-        if p.name in {"CMakeLists.txt", "build.yml", "build-apk.ps1"} or suffix in {".cmake", ".json"}:
+        if p.name in {"CMakeLists.txt", "build.yml", "build-apk.xsh"} or suffix in {".cmake", ".json"}:
             code = "\n".join(l for l in text.splitlines()
                              if not l.lstrip().startswith("#"))
             for pat in (r"QT_DISABLE_DEPRECATED_\w*WARNINGS",

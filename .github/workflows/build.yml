@@ -255,13 +255,23 @@ jobs:
 
       # Hard gate: the Android build must be NDK Clang + lld. Configure
       # already fails via moodboost_require_clang(); assert it again from
-      # the cache so a toolchain change cannot slip through silently.
+      # generated build files. CMake 4.5 with Qt's Android toolchain sets
+      # CMAKE_CXX_COMPILER as a non-cached variable, so CMakeCache has no
+      # CMAKE_CXX_COMPILER entry; Ninja's generated compile rules do.
       - name: Assert Clang + lld
         run: |
           set -euo pipefail
-          grep -E 'CMAKE_CXX_COMPILER:' build-android/CMakeCache.txt || true
-          if ! grep -qiE 'CMAKE_CXX_COMPILER:[^=]*=.*clang' build-android/CMakeCache.txt; then
+          grep -E '^CMAKE_ASM_COMPILER:' build-android/CMakeCache.txt || true
+          if ! grep -qiE '^CMAKE_ASM_COMPILER:FILEPATH=.*clang' build-android/CMakeCache.txt; then
             echo '::error::Android build compiler is not Clang'
+            exit 1
+          fi
+          if ! grep -qiE 'clang\+\+' build-android/CMakeFiles/rules.ninja; then
+            echo '::error::Android C++ compiler is not Clang'
+            exit 1
+          fi
+          if ! grep -q -- '-fuse-ld=lld' build-android/build.ninja; then
+            echo '::error::Android linker is not lld'
             exit 1
           fi
           # lld is selected via -fuse-ld=lld (MoodboostCompiler.cmake);

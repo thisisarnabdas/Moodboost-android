@@ -223,7 +223,7 @@ C companion · D features/data/settings · E this inventory/tests.
 | Qt version / C++ standard | D: Qt 6.12.0 EXACT, C++23, Clang gate | partial — Qt ≥6.5 floor, built 6.8.3, C++17 (vault C++20) | n/a | n/a | A | present (6.12.0 exact + C++23 per PLAN/user clarification) |
 | llama.cpp pin | D: v1.2.0 + libc++ patch (`cmake/MoodboostDependencies.cmake:69-109`) | partial — b13023, comment falsely claims same pin (`CMakeLists.txt:34,53`) | n/a | n/a | A/C | present (desktop v1.2.0) |
 | Tests in tree | D:`tests/tst_{ai,games,qml,security,services_and_streaks,tor_chat}.cpp`, `moderation/tests/`, `ai_companion/tests/` | missing (no tests/ in pristine) | n/a | n/a | B/C/E | partial (B/C/E host tests; full QtTest needs build host) |
-| Packaging (AppImage/NSIS/metainfo) | D:`packaging/{linux,windows}` | partial (APK via build-apk.ps1/CI; manifest version 1.0.0/code1 vs CMake 1.1.0/code2) | n/a | n/a | A | present (APK; reconcile version strings) |
+| Packaging (AppImage/NSIS/metainfo) | D:`packaging/{linux,windows}` | partial (APK via build-apk.xsh/CI; manifest version 1.0.0/code1 vs CMake 1.1.0/code2) | n/a | n/a | A | present (APK; reconcile version strings) |
 
 
 ## 13. Headline counts (Android before-patch, 132 inventoried features)

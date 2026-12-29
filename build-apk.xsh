@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build, sign and verify the Moodboost Android APK using xonsh.
 
-This is the xonsh-native counterpart of build-apk.ps1 (same steps and
-artifacts, no PowerShell). Run from anywhere:
+Run from anywhere:
 
     xonsh build-apk.xsh
 

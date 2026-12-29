@@ -488,7 +488,7 @@ if(ANDROID)
     # androiddeployqt itself generated in libs.xml for Qt 6.12.0,
     # minus the pruned libraries). Qt is pinned to exactly 6.12.0,
     # so this list cannot drift silently; tools/check_apk_pruned.py
-    # (CI + build-apk.ps1) fails if a pruned library reappears or a
+    # (CI + build-apk.xsh) fails if a pruned library reappears or a
     # required one goes missing. When the Qt pin moves, regenerate
     # this list from a stock build's APK + libs.xml.
     qt_import_plugins(MoodboostAndroid

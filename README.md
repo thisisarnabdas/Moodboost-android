@@ -10,10 +10,10 @@
 
 [![Latest Release](https://img.shields.io/github/v/release/thisisarnabdas/Moodboost-android?style=for-the-badge&color=0F766E)](https://github.com/thisisarnabdas/Moodboost-android/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/thisisarnabdas/Moodboost-android/build.yml?style=for-the-badge&label=build)](https://github.com/thisisarnabdas/Moodboost-android/actions)
-[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-ARM64-brightgreen?style=for-the-badge&logo=android)](https://github.com/thisisarnabdas/Moodboost-android/releases/latest)
 
-**No accounts. No ads. No tracking. Your data stays on your phone.** 🔒
+**No accounts, ads, or tracking. Your data stays on your phone.** 🔒
 
 [⬇️ Download the APK](https://github.com/thisisarnabdas/Moodboost-android/releases/latest) · [✨ See what's new](https://github.com/thisisarnabdas/Moodboost-android/releases/tag/v1.1.0) · [🖥️ Desktop Moodboost](https://github.com/thisisarnabdas/Moodboost)
 
@@ -39,11 +39,11 @@
 
 ## 💚 What is Moodboost?
 
-Moodboost is a gentle wellness companion that lives entirely on your phone. Check in with your mood in seconds, write a few honest lines, tick off small tasks, take a breathing break, play a calming game — and watch your streaks grow. 🌱
+Moodboost is a wellness companion that lives entirely on your phone. Log your mood, write in your journal, tick off tasks, take a breathing break, or play a game. Your streaks build as you go. 🌱
 
-Everything is **private by design**: your journal is encrypted with a master passphrase, there's no account to create, and nothing leaves your phone unless *you* export a backup.
+Your journal is encrypted with a master passphrase. There's no account, and nothing leaves your phone unless you export a backup.
 
-It is the Android sibling of the [desktop Moodboost app](https://github.com/thisisarnabdas/Moodboost) — same vault format, so your data can travel between phone and computer freely.
+It's the Android sibling of the [desktop Moodboost app](https://github.com/thisisarnabdas/Moodboost). Both use the same vault format, so you can move your data between phone and computer.
 
 ---
 
@@ -51,62 +51,60 @@ It is the Android sibling of the [desktop Moodboost app](https://github.com/this
 
 |  | Feature | What's inside |
 |---|---|---|
-| 🏠 | **Home** | Daily affirmation first, then your streaks 🔥, a 12-mood check-in, notes, and picks matched to your mood |
-| 📔 | **Journal** | Log entries right from the Journal tab, edit or delete them anytime, and get an optional gentle **AI reflection** on your entry |
-| ✅ | **Tasks + Focus Timer** | Priorities, due dates, tags, search, sorting, drag-free reordering — plus a 25-minute Pomodoro so one small step at a time feels doable 🍅 |
-| 📈 | **Analytics** | Your mood patterns at a glance: distribution, 7-day trend, best days and streak milestones |
-| 🎮 | **Games** | Tic Tac Toe, Memory Match, Snake, Minesweeper, Tetris and 2048 — offline, touch-friendly, with best scores saved |
-| 🏅 | **Achievements** | 15 little badges to collect as you build your streaks and clear games |
+| 🏠 | **Home** | Daily affirmation, streaks 🔥, a 12-mood check-in, notes, and picks matched to your mood |
+| 📔 | **Journal** | Write entries, edit or delete them, and get an optional AI reflection |
+| ✅ | **Tasks + Focus Timer** | Priorities, due dates, tags, search, sorting, drag-free reordering, and a 25-minute Pomodoro 🍅 |
+| 📈 | **Analytics** | Mood distribution, 7-day trend, best days, and streak milestones |
+| 🎮 | **Games** | Tic Tac Toe, Memory Match, Snake, Minesweeper, Tetris, and 2048, all offline with saved best scores |
+| 🏅 | **Achievements** | 15 badges to collect as you build streaks and clear games |
 | 🫁 | **Breathe with me** | Guided breathing on its own calm page |
 | 🙏 | **Gratitude journal** | Daily prompts and space to notice the good things |
-| 🤖 | **AI Companion** | A supportive listener that runs **100% on your phone** (optional 1 GB model download, same model as desktop). Safety-first: crisis, medical-advice, and injection handling always works, even without the model |
-| 🧅 | **Anonymous Tor chat** | A friendly `.onion` community room over built-in Tor — fresh nickname every time, no names |
-| 📚 | **Library** | Free books, talks and audio from archive.org, matched to your mood |
+| 🤖 | **AI Companion** | A supportive listener that runs on your phone. The optional model download is ~174 MB; safety checks work even without it |
+| 🧅 | **Anonymous Tor chat** | A `.onion` community room over built-in Tor, with a fresh nickname each time |
+| 📚 | **Library** | Free books, talks, and audio from archive.org, matched to your mood |
 | 🆘 | **Support** | Real helplines, always a tap away |
 
 ---
 
 ## 🚀 Quick start
 
-1. **Download** the APK from the [latest release](https://github.com/thisisarnabdas/Moodboost-android/releases/latest) (Android 9+, ARM64 — basically every modern phone).
-2. **Install** it (allow "install from unknown sources" for your browser/files app if prompted).
-3. **Create your vault** — pick a display name and a strong master passphrase. That's it. Welcome aboard! 👋
+1. **Download** the APK from the [latest release](https://github.com/thisisarnabdas/Moodboost-android/releases/latest) (Android 9+, ARM64).
+2. **Install** it, allowing installs from unknown sources if your browser or files app asks.
+3. **Create your vault** with a display name and a strong master passphrase. That's it. 👋
 
-> 💡 Forgot the passphrase? There is no recovery by design — that's what makes it private. Keep an encrypted `moodboost.jwe` backup somewhere safe.
+> 💡 Forgot the passphrase? There's no recovery, by design. Keep an encrypted `moodboost.jwe` backup somewhere safe.
 
 ---
 
 ## 🔐 Your data, your rules
 
-- **Encrypted vault:** one JWE file (`moodboost.jwe`, PBES2-HS512+A256KW key wrapping + A256GCM content encryption, PBKDF2 from your master passphrase) — the *same* format as desktop. Auto-locks when the app goes to the background.
-- **Seamless with desktop:** copy the single `moodboost.jwe` file between phone and PC (backup/export is just a copy of it), and either app opens it with the same passphrase. Export publishes to your shared **Downloads** folder; import finds it there, in the app folder, or via the system file picker.
-- **No accounts, no ads, no analytics.** Network is used only when you ask for it (Library suggestions, AI model download, Tor chat).
+- **Encrypted vault:** one JWE file (`moodboost.jwe`, PBES2-HS512+A256KW + A256GCM, PBKDF2 from your master passphrase), in the same format as desktop. It locks when the app goes to the background.
+- **Seamless with desktop:** copy `moodboost.jwe` between phone and PC and open it with the same passphrase in either app. Export writes a copy to your shared **Downloads** folder; import finds it there, in the app folder, or through the system file picker.
+- **No accounts, ads, or analytics.** The app uses the network only for Library suggestions, the AI model download, and Tor chat.
 
 ---
 
-## 🛠️ Build it yourself (for curious humans)
+## 🛠️ Build it yourself
 
-You only need this if you want to tinker. The app is C++23 + QML (Qt 6.12.0, Android ARM64 only), NDK r30, JDK 21, Android SDK 37 (minSdk 28 / targetSdk 37):
+To build it yourself, you need C++23 + QML, Qt 6.12.0, Android arm64-v8a, NDK r30, JDK 21, and Android SDK 37 (minSdk 28 / targetSdk 37):
 
 ```sh
-# xonsh-native build/sign (same pins; portable toolchains under your user profile)
+# xonsh-native build/sign (portable toolchains under your user profile)
 xonsh build-apk.xsh
 ```
 
-PowerShell users can still run `.\build-apk.ps1` (same steps).
-
-GitHub Actions builds it too — push to `main` and watch the [Build APK workflow](https://github.com/thisisarnabdas/Moodboost-android/actions) produce a signed release APK automatically. ⚙️
+GitHub Actions also builds a debug-signed APK artifact on pushes to `main`. See the [Build APK workflow](https://github.com/thisisarnabdas/Moodboost-android/actions). ⚙️
 
 ---
 
 ## 🤝 Credits
 
 - **Creator & Lead Developer:** Arnab Das
-- Built with open-source projects we love: Qt 6, cjose, Jansson, OpenSSL, MNN, Tor, and the Internet Archive.
+- Built with Qt 6, cjose, Jansson, OpenSSL, MNN, Tor, and the Internet Archive.
 
 ## 📄 License
 
-GPL-3.0-or-later — see [LICENSE](LICENSE). Free as in freedom. 🕊️
+GPL-3.0-or-later — see [LICENSE](LICENSE).
 
 ---
 
