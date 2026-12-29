@@ -208,7 +208,7 @@ Item {
                     Label { text: "About Moodboost Android"; color: Theme.text; font.pixelSize: 17; font.bold: true }
                 }
                 Label {
-                    text: "Version 2.0.0. Offline first. No accounts, ads or tracking.\n\n"
+                    text: "Version " + app.appVersion + ". Offline first. No accounts, ads or tracking.\n\n"
                         + "This is a lighter Android version of the desktop app. It keeps the parts people use every day: mood journal, streaks, "
                         + "tasks, breathing, gratitude, games, inspiration and support.\n\n"
                         + "It also includes the on-device AI companion (English only). Download it once (~174 MB), the same companion used on desktop, "

@@ -41,9 +41,9 @@ Hosts never carry forked ChatGuard edits.
 - Options: `CHATGUARD_BUILD_TESTS` (defaults to host `MOODBOOST_BUILD_TESTS`,
   else `BUILD_TESTING`, else ON), `CHATGUARD_BUILD_QML_ADAPTER` (auto: ON
   desktop/standalone, OFF Android). Public compile definition:
-  `CHATGUARD_VERSION="x.y.z"`. There is no Stage 2: it was removed in
-  1.1.0. A host CMake cache variable named `CHATGUARD_ENABLE_STAGE2` is
-  simply ignored; hosts do not need to remove it.
+  `CHATGUARD_VERSION="x.y"`. There is no Stage 2: it has been removed.
+  A host CMake cache variable named `CHATGUARD_ENABLE_STAGE2` is simply
+  ignored; hosts do not need to remove it.
 - Model: CGM v2, per-language nudge/block thresholds stored in the model
   header (English 0.35/0.65, Bangla 0.50/0.80, Banglish 0.50/0.85),
   first-person distress downgraded Block -> Nudge (`distress_protection`,
@@ -68,7 +68,7 @@ Hosts never carry forked ChatGuard edits.
    ```
    Expected: identical hash
    `b841ec71cc9f7eee6ec0c97685c85293bb0671a023ff4110c24683b3e4a9cfd4`
-   for version 1.1.2 (future versions: hash in the header wins).
+   for version 1.0 (future versions: hash in the header wins).
    On Windows use `Get-FileHash assets\chatguard_stage1.bin`.
 2. Dry-run the sync and read the full report:
    ```sh
@@ -80,7 +80,7 @@ Hosts never carry forked ChatGuard edits.
 3. If host-modified files exist: inspect each diff. Port any real fix back
    into canonical ChatGuard first, bump version, then sync. Only then use
    `--force`. Never silently overwrite host modifications.
-4. First sync over a pre-1.1.0 `moderation/` copy: stale files that are
+4. First sync over an older `moderation/` copy: stale files that are
    not in canonical and not in any manifest (e.g. old Stage 2 sources)
    are NOT auto-deleted. After sync, delete leftover files under
    `moderation/` that the dry-run did not list as synced, then rebuild.
@@ -153,8 +153,10 @@ Expected: `tst_moderation` passes.
    requires updating the expected threshold table in Moodboost-android
    `tests/check_interop_constants.py`; the model header check there will not
    absorb a policy change by itself.
-3. Bump `CHATGUARD_VERSION` (header + CMake): patch = fix, minor = additive
-   API/model, major = compatibility-surface break.
+3. Versions increment automatically per release (1.0, 1.1, ..., 1.9, 2.0,
+   ...): the release workflow computes the next version from tags and passes
+   `CHATGUARD_VERSION` to CMake. Update the header/CMake defaults only when
+   the source snapshot itself needs a fixed stamp.
 4. Run standalone verification. Then sync to desktop, verify, sync to
    Android, verify. Both hosts should report the same version in their
    `.chatguard-manifest.json`.

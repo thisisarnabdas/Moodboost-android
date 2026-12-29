@@ -29,3 +29,11 @@ vault; the user deletes it first via this option.
 Copy-only version string update in `qml/MorePage.qml` (1.1.0 -> 2.0.0)
 to match the release. Manifest hashes updated for `qml/AuthPage.qml`
 and `qml/MorePage.qml`.
+
+## Automatic version display (2026-12-29)
+
+`qml/MorePage.qml` now reads `app.appVersion` instead of a hard-coded
+version string, so the About text follows the release built by CI. The
+visible text is unchanged at 1.0. Manifest hash updated for
+`qml/MorePage.qml`; `AppController::appVersion()` exposes the value set
+from `QCoreApplication::applicationVersion()`.

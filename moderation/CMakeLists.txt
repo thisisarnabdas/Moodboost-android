@@ -2,7 +2,14 @@
 # ChatGuard Stage 1 moderation core. Works stand-alone or via add_subdirectory().
 # Canonical pluggable tree: drop in as a host's moderation/ directory.
 # See INTEGRATION.md. Do not fork per-host copies; fix here and re-sync.
-set(CHATGUARD_VERSION "1.1.2")
+set(CHATGUARD_VERSION "1.0" CACHE STRING "ChatGuard version (major.minor)")
+if(NOT CHATGUARD_VERSION MATCHES "^[0-9]+[.][0-9]$")
+    message(FATAL_ERROR "CHATGUARD_VERSION must be major.minor with one minor digit (got '${CHATGUARD_VERSION}')")
+endif()
+string(REPLACE "." ";" _chatguard_version_parts "${CHATGUARD_VERSION}")
+list(GET _chatguard_version_parts 0 CHATGUARD_VERSION_MAJOR)
+list(GET _chatguard_version_parts 1 CHATGUARD_VERSION_MINOR)
+set(CHATGUARD_VERSION_PATCH 0)
 set(CHATGUARD_MODEL_SHA256 "b841ec71cc9f7eee6ec0c97685c85293bb0671a023ff4110c24683b3e4a9cfd4")
 
 cmake_minimum_required(VERSION 3.21)
@@ -128,6 +135,9 @@ target_include_directories(chatguard_moderation PUBLIC "${CMAKE_CURRENT_SOURCE_D
 target_link_libraries(chatguard_moderation PUBLIC Qt6::Core)
 target_compile_definitions(chatguard_moderation PUBLIC
     CHATGUARD_VERSION="${CHATGUARD_VERSION}"
+    CHATGUARD_VERSION_MAJOR=${CHATGUARD_VERSION_MAJOR}
+    CHATGUARD_VERSION_MINOR=${CHATGUARD_VERSION_MINOR}
+    CHATGUARD_VERSION_PATCH=${CHATGUARD_VERSION_PATCH}
 )
 
 # Bundle assets/chatguard_stage1.bin as :/moderation/chatguard_stage1.bin.

@@ -93,8 +93,8 @@ Training uses the 656-phrase seed corpus, transfer examples, generated
 additions, and three external CC BY 4.0 corpora (attribution in
 `THIRD_PARTY_NOTICES.md`). Rows matching the frozen held-out set
 `eval/heldout.jsonl` are dropped; never train on it.
-`python python/train_stage1.py` is a synthetic-only baseline. Stage 2 was
-removed in 1.1.0.
+`python python/train_stage1.py` is a synthetic-only baseline. There is no
+Stage 2 model; the engine is Stage 1 only.
 
 ## Tests
 

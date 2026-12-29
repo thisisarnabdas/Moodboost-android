@@ -33,17 +33,24 @@
 # (EXISTS-guarded) and linked only if they define the expected targets.
 cmake_minimum_required(VERSION 3.21)
 
+set(MOODBOOST_ANDROID_VERSION_NAME "1.0" CACHE STRING "Moodboost Android version name (major.minor)")
+if(NOT MOODBOOST_ANDROID_VERSION_NAME MATCHES "^[0-9]+[.][0-9]$")
+    message(FATAL_ERROR "MOODBOOST_ANDROID_VERSION_NAME must be major.minor with one minor digit (got '${MOODBOOST_ANDROID_VERSION_NAME}')")
+endif()
+string(REPLACE "." ";" _mb_version_parts "${MOODBOOST_ANDROID_VERSION_NAME}")
+list(GET _mb_version_parts 0 _mb_version_major)
+list(GET _mb_version_parts 1 _mb_version_minor)
+math(EXPR _mb_version_code_default "${_mb_version_major} * 10 + ${_mb_version_minor}")
+set(MOODBOOST_ANDROID_VERSION_CODE ${_mb_version_code_default} CACHE STRING "Moodboost Android version code")
+
 project(MoodboostAndroid
-    VERSION 2.0.0
+    VERSION ${MOODBOOST_ANDROID_VERSION_NAME}
     DESCRIPTION "Private, offline-first mood/journal companion for Android"
     LANGUAGES C CXX
 )
 
-# Keep in sync: project VERSION above, QT_ANDROID_VERSION_* below,
-# android/AndroidManifest.xml, and src/main.cpp setApplicationVersion().
-# (2.0.0 / code 3 for the desktop-parity overhaul; bump all four together
-# for future releases -- see NOTES.md.)
-set(MOODBOOST_ANDROID_VERSION_CODE 3)
+# Version name and code default to 1.0 / 10 above; CI overrides both cache
+# variables from the tag sequence on each main build.
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -336,6 +343,8 @@ qt_add_executable(MoodboostAndroid
     ${_mb_bundled_resource_objects}
 )
 moodboost_harden_target(MoodboostAndroid)
+target_compile_definitions(MoodboostAndroid PRIVATE
+    MOODBOOST_APP_VERSION="${PROJECT_VERSION}")
 # Qt's Android platform plugin resolves the app entry point with
 # dlsym(handle, "main") ("Could not find main method" otherwise), so
 # main() must stay exported. The hidden-visibility size policy above

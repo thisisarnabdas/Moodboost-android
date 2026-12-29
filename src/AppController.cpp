@@ -3337,6 +3337,10 @@ void AppController::setTorOnionUseTls(bool useTls) {
 
 // ---- Misc ----------------------------------------------------------------
 
+QString AppController::appVersion() const {
+    return QCoreApplication::applicationVersion();
+}
+
 QString AppController::debugInfoText() const {
     // Desktop About > Debug Info tab, adapted to Android values.
     const moodboost::VaultUiPrefs prefs = m_vaultService.readUiPrefs();

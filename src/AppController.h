@@ -72,6 +72,7 @@ class AppController : public QObject {
     Q_PROPERTY(bool moodReflectionCrisis READ moodReflectionCrisis NOTIFY dataChanged)
     Q_PROPERTY(bool moodReflectionBusy READ moodReflectionBusy NOTIFY dataChanged)
     Q_PROPERTY(QString debugInfoText READ debugInfoText NOTIFY dataChanged)
+    Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
     Q_PROPERTY(bool backupPickerActive READ backupPickerActive NOTIFY dataChanged)
     Q_PROPERTY(bool crisisAlert READ crisisAlert NOTIFY dataChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY dataChanged)
@@ -143,6 +144,7 @@ public:
     bool moodReflectionCrisis() const { return m_moodReflectionCrisis; }
     bool moodReflectionBusy() const { return m_moodReflectionBusy; }
     QString debugInfoText() const;
+    QString appVersion() const;
     bool backupPickerActive() const { return m_backupPickerActive; }
     bool crisisAlert() const { return m_crisisAlert; }
     QString errorText() const { return m_errorText; }

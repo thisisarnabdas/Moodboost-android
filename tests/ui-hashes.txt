@@ -14,7 +14,7 @@ ff2778ace353e7ae99cc4ec279cd118b017ab6892174ec2118dfc3e7fd12f737  ./qml/LibraryP
 44ca3520b7116bbb2c439382f90c8b0b38e5aab0ed99cb8027803eb451d16770  ./qml/Main.qml
 f287c8c58b9c181b8d0bb9cbad5b6194365cb793baece4b276aefbde24145530  ./qml/MemoryPage.qml
 3509cd0f7dff7417e73d12ef74ee0457dc6405e26f5edfce2c6590f9cecf4940  ./qml/MinesweeperPage.qml
-7587dbca6fd37af7a38cde5109823a01badcdf832dbdb756a27f0567ab3903ae  ./qml/MorePage.qml
+7edc93532ad2566b5714a2c05df08fac5554d6f46cca60f78cb76b44033eff07  ./qml/MorePage.qml
 cbded659a39413b70464e730f9a4990abf977c65cfcf8bf669e9453a7c999961  ./qml/PageHeader.qml
 8414470595a9c716bafc7a593a718c413375e49ab27bc2c1fa9f926ee5e0fd91  ./qml/SnakePage.qml
 44b9d66589942b6dbeed42c4aa75d6fe14f12a0349ad991b17a4ec0d139fa629  ./qml/SupportPage.qml
