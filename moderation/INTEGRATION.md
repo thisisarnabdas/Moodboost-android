@@ -11,7 +11,7 @@ Moodboost desktop and Moodboost Android. Improvements are made in the
 canonical ChatGuard tree and synced into each host's `moderation/` folder.
 Hosts never carry forked ChatGuard edits.
 
-## Invariants — never break these
+## Invariants: never break these
 
 1. **Host code is untouched.** Only the host's `moderation/` directory is
    replaced/updated. Never edit host CMake, QML, C++, or tests to make
@@ -48,9 +48,10 @@ Hosts never carry forked ChatGuard edits.
   header (English 0.35/0.65, Bangla 0.50/0.80, Banglish 0.50/0.85),
   first-person distress downgraded Block -> Nudge (`distress_protection`,
   never lock). Hosts need no threshold code.
-- Qt 6.12.0 exactly, C++23. Android build is core-only: Qt Core only, no
-  QML adapter, hidden visibility/PIC/function sections for dead-strip.
-  This is automatic via the `ANDROID` CMake variable; hosts set nothing.
+- Qt 6.12.x for desktop and standalone builds (6.12.0 pinned exactly on
+  Android), C++23. Android build is core-only: Qt Core only, no QML adapter,
+  hidden visibility/PIC/function sections for dead-strip. This is automatic
+  via the `ANDROID` CMake variable; hosts set nothing.
 
 ## Inputs you need
 
@@ -58,7 +59,7 @@ Hosts never carry forked ChatGuard edits.
 - Host project root containing (or to contain) `moderation/`.
 - Python 3 for the sync script (stdlib only, Windows/macOS/Linux).
 
-## Exact steps — both projects
+## Exact steps: both projects
 
 1. Verify the model pin before syncing:
    ```sh
@@ -67,7 +68,7 @@ Hosts never carry forked ChatGuard edits.
    ```
    Expected: identical hash
    `b841ec71cc9f7eee6ec0c97685c85293bb0671a023ff4110c24683b3e4a9cfd4`
-   for version 1.1.1 (future versions: hash in the header wins).
+   for version 1.1.2 (future versions: hash in the header wins).
    On Windows use `Get-FileHash assets\chatguard_stage1.bin`.
 2. Dry-run the sync and read the full report:
    ```sh
@@ -99,12 +100,12 @@ Hosts never carry forked ChatGuard edits.
    git -C /path/to/host status --porcelain
    ```
    Expected: changes only under `moderation/`. Any change outside it is a
-   failure — revert it and report.
+   failure. Revert it and report.
 7. Build and test (below). Do not skip verification.
 
-## Verification — desktop
+## Verification: desktop
 
-Use the host's normal preset/toolchain (Qt 6.12.0, Clang+lld, C++23).
+Use the host's normal preset/toolchain (Qt 6.12.x, Clang+lld, C++23).
 Generic form:
 ```sh
 cmake -S /path/to/host -B /path/to/host/build -G Ninja \
@@ -117,7 +118,7 @@ test suite (excluding only tests the host owner has explicitly skipped)
 and architecture checker if present (`python3 tools/check_architecture.py`).
 Expected: pass, no new warnings from `moderation/`.
 
-## Verification — Android
+## Verification: Android
 
 1. Host tests first (same ctest command on a host build if the project
    supports it; `tst_moderation` must pass).
@@ -133,7 +134,7 @@ Expected: pass, no new warnings from `moderation/`.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_PREFIX_PATH=<Qt 6.12.0 path>
+  -DCMAKE_PREFIX_PATH=<Qt 6.12.x path>
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
@@ -146,6 +147,12 @@ Expected: `tst_moderation` passes.
 2. If the model changes: update `assets/chatguard_stage1.bin`,
    `CHATGUARD_MODEL_SHA256`/`CHATGUARD_MODEL_SIZE_BYTES` in
    `core/ChatGuardVersion.h`, and the CMake `CHATGUARD_MODEL_SHA256`.
+   Model size and hash syncs are automatic: the Android host's
+   `tests/check_interop_constants.py` reads the expected size and hash from
+   `moderation/core/ChatGuardVersion.h`. A deliberate policy-threshold change
+   requires updating the expected threshold table in Moodboost-android
+   `tests/check_interop_constants.py`; the model header check there will not
+   absorb a policy change by itself.
 3. Bump `CHATGUARD_VERSION` (header + CMake): patch = fix, minor = additive
    API/model, major = compatibility-surface break.
 4. Run standalone verification. Then sync to desktop, verify, sync to
@@ -164,8 +171,9 @@ Expected: `tst_moderation` passes.
   `git status` shows changes outside `moderation/` (it must not).
 - Model hash mismatch: stop. Do not sync a model that does not match the
   pinned hash in the version header.
-- Qt version mismatch: ChatGuard pins Qt 6.12.0 exactly. Report; do not
-  relax the pin inside a host copy.
+- Qt version mismatch: ChatGuard supports Qt 6.12.x for desktop and
+  standalone builds, and Android pins 6.12.0 exactly. Report; do not relax a
+  host's pin inside a host copy.
 
 ## Rollback
 

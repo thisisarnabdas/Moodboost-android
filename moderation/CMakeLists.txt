@@ -2,7 +2,7 @@
 # ChatGuard Stage 1 moderation core. Works stand-alone or via add_subdirectory().
 # Canonical pluggable tree: drop in as a host's moderation/ directory.
 # See INTEGRATION.md. Do not fork per-host copies; fix here and re-sync.
-set(CHATGUARD_VERSION "1.1.1")
+set(CHATGUARD_VERSION "1.1.2")
 set(CHATGUARD_MODEL_SHA256 "b841ec71cc9f7eee6ec0c97685c85293bb0671a023ff4110c24683b3e4a9cfd4")
 
 cmake_minimum_required(VERSION 3.21)
@@ -47,7 +47,10 @@ endif()
 if(CHATGUARD_BUILD_TESTS)
     list(APPEND _chatguard_qt_components Test)
 endif()
-find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS ${_chatguard_qt_components})
+find_package(Qt6 6.12.0 REQUIRED COMPONENTS ${_chatguard_qt_components})
+if(Qt6_VERSION VERSION_LESS 6.12.0 OR NOT Qt6_VERSION VERSION_LESS 6.13.0)
+    message(FATAL_ERROR "ChatGuard requires Qt 6.12.x (found ${Qt6_VERSION}).")
+endif()
 
 # Shared size policy (function/data sections + linker dead-strip, hidden
 # visibility) when building inside the Moodboost tree; a stand-alone copy of
