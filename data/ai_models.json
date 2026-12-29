@@ -1,19 +1,53 @@
 {
-  "version": 2,
+  "version": 4,
+  "default_profile_id": "standard",
   "profiles": [
     {
       "id": "standard",
-      "name": "Standard: SmolLM2-1.7B-Instruct (Q4_K_M)",
-      "repo": "HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF",
-      "filename": "smollm2-1.7b-instruct-q4_k_m.gguf",
-      "url": "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF/resolve/main/smollm2-1.7b-instruct-q4_k_m.gguf",
-      "size_bytes": 1055609536,
-      "ram_mb_approx": 3072,
-      "min_ram_mb": 3072,
-      "sha256": "decd2598bc2c8ed08c19adc3c8fdd461ee19ed5708679d1c54ef54a5a30d4f33",
+      "role": "companion",
+      "name": "AI companion (English only)",
+      "repo": "taobao-mnn/MNN-Pocket-0.3B-MNN",
+      "revision": "05e05fd35206c6b1f9c662e7c8e56af21cd6b836",
+      "language": "en",
+      "prompt_style": "chatml",
       "license": "Apache-2.0",
-      "use_no_think": false,
-      "description": "The single supported companion model: SmolLM2-1.7B-Instruct at Q4_K_M for everyday companion chat, affirmations, and reflections."
+      "total_size": 174149042,
+      "size_bytes": 174149042,
+      "ram_mb_approx": 512,
+      "min_ram_mb": 1024,
+      "description": "Local English-only companion model for everyday chat, affirmations, and reflections.",
+      "files": [
+        {
+          "name": "config.json",
+          "sha256": "801311d0461dceffb4fe06f71a38b8ffb9616022626109537d3343ecc747619f",
+          "size": 502,
+          "url": "https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B-MNN/resolve/05e05fd35206c6b1f9c662e7c8e56af21cd6b836/config.json"
+        },
+        {
+          "name": "llm_config.json",
+          "sha256": "64e1b9fc5905fc9e91a8b2007c225b70dc82ffb183ecdb4bfc28e01ac42adc45",
+          "size": 3237,
+          "url": "https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B-MNN/resolve/05e05fd35206c6b1f9c662e7c8e56af21cd6b836/llm_config.json"
+        },
+        {
+          "name": "llm.mnn",
+          "sha256": "d42a7d9c7152b45b2b6805f9a5ab6dd95c485ad718be88ec723087d4f5d71d7c",
+          "size": 953112,
+          "url": "https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B-MNN/resolve/05e05fd35206c6b1f9c662e7c8e56af21cd6b836/llm.mnn"
+        },
+        {
+          "name": "tokenizer.mtok",
+          "sha256": "9f806cad88e8be82e0ca3868903f3528eb1ffcbe4de1437e20549b94fccb4440",
+          "size": 1710861,
+          "url": "https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B-MNN/resolve/05e05fd35206c6b1f9c662e7c8e56af21cd6b836/tokenizer.mtok"
+        },
+        {
+          "name": "llm.mnn.weight",
+          "sha256": "c9e0f2950718c057aeb2c20e5b8dd669cd02477c6c355b46d153256a312a248d",
+          "size": 171481330,
+          "url": "https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B-MNN/resolve/05e05fd35206c6b1f9c662e7c8e56af21cd6b836/llm.mnn.weight"
+        }
+      ]
     }
   ]
 }

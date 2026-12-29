@@ -1,0 +1,141 @@
+{
+  "description": "Layer 0 normalization golden vectors (Python reference)",
+  "cases": [
+    {
+      "input": "",
+      "expected": ""
+    },
+    {
+      "input": "   \t\n  ",
+      "expected": ""
+    },
+    {
+      "input": "  Hello   WORLD!!!  ",
+      "expected": "hello world!!"
+    },
+    {
+      "input": "ＨＥＬＬＯ　ＷＯＲＬＤ",
+      "expected": "hello world"
+    },
+    {
+      "input": "ﬁle ﬂower",
+      "expected": "file flower"
+    },
+    {
+      "input": "he​llo­ wo​rld",
+      "expected": "hello world"
+    },
+    {
+      "input": "abc‎‏‪‬⁦⁩def",
+      "expected": "abcdef"
+    },
+    {
+      "input": "ক্‍ষ",
+      "expected": "ক্‍ষ"
+    },
+    {
+      "input": "ক‍ষ",
+      "expected": "কষ"
+    },
+    {
+      "input": "ষ‌্ক",
+      "expected": "ষ‌্ক"
+    },
+    {
+      "input": "বাংলা‍",
+      "expected": "বাংলা"
+    },
+    {
+      "input": "​‌‍",
+      "expected": ""
+    },
+    {
+      "input": "দাম ১২৩৪৫ টাকা ৫৬৭৮৯০",
+      "expected": "দাম 12345 টাকা 567890"
+    },
+    {
+      "input": "MiXeD CaSe MAÑANA",
+      "expected": "mixed case mañana"
+    },
+    {
+      "input": "Visit https://Example.COM/Path?q=1 now",
+      "expected": "visit <URL> now"
+    },
+    {
+      "input": "www.example.com/test",
+      "expected": "<URL>"
+    },
+    {
+      "input": "Mail User.Name+tag@Example.co.uk today",
+      "expected": "mail <EMAIL> today"
+    },
+    {
+      "input": "Ask @Moodboost_Team about it",
+      "expected": "ask <USER> about it"
+    },
+    {
+      "input": "Call 01712345678 or +8801712345678",
+      "expected": "call <PHONE> or <PHONE>"
+    },
+    {
+      "input": "contact user@example.com or @user",
+      "expected": "contact <EMAIL> or <USER>"
+    },
+    {
+      "input": "sooooo goooood",
+      "expected": "soo good"
+    },
+    {
+      "input": "aaa aa a",
+      "expected": "aa aa a"
+    },
+    {
+      "input": "নামটা খুব সুন্দরররর",
+      "expected": "নামটা খুব সুন্দরর"
+    },
+    {
+      "input": "  a\t\t\n b  ",
+      "expected": "a b"
+    },
+    {
+      "input": "bro ami https://x.test @friend 01712345678 a jabo",
+      "expected": "bro ami <URL> <USER> <PHONE> a jabo"
+    },
+    {
+      "input": "https://user@example.com and https://a.test",
+      "expected": "<URL> and <URL>"
+    },
+    {
+      "input": "abc@def",
+      "expected": "abc@def"
+    },
+    {
+      "input": "1234567 12345678 123456789",
+      "expected": "1234567 <PHONE> <PHONE>"
+    },
+    {
+      "input": "０１２３",
+      "expected": "0123"
+    },
+    {
+      "input": "012345678",
+      "expected": "<PHONE>"
+    },
+    {
+      "input": "!! repeated?? marks...",
+      "expected": "!! repeated?? marks.."
+    },
+    {
+      "input": "MiXeD https://EXAMPLE.com/Ä @Handle ০১৭১২৩৪৫৬৭৮",
+      "expected": "mixed <URL> <USER> <PHONE>"
+    },
+    {
+      "input": "তুই‍ একটা বোকা‌‍",
+      "expected": "তুই একটা বোকা"
+    },
+    {
+      "input": "এখনই⁠যাই",
+      "expected": "এখনই⁠যাই"
+    }
+  ]
+}

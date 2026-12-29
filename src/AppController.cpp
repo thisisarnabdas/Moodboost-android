@@ -1,21 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "AppController.h"
 
+#include "vault/core/CryptoUtils.h"
+#include "vault/core/JweVault.h"
+#include "vault/core/SecureBuffer.h"
+
 #include <QClipboard>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QStandardPaths>
-#include <thread>
-#include <QDir>
-#include <QFile>
+#include <QCoreApplication>
 #include <QDate>
 #include <QCryptographicHash>
 #include <QDesktopServices>
+#include <QDir>
+#include <QEvent>
 #include <QFile>
+#include <QFileInfo>
+#include <QFont>
 #include <QGuiApplication>
+#include <QStandardPaths>
+#include <QStyleHints>
+#include <thread>
+#ifdef Q_OS_ANDROID
 #include <QJniEnvironment>
 #include <QJniObject>
+#endif
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -26,11 +33,14 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSet>
+#ifdef Q_OS_ANDROID
 #include <QtCore/private/qandroidextras_p.h>
+#endif
 #include <QSysInfo>
 #include <QTimeZone>
 #include <QUrlQuery>
 #include <algorithm>
+#include <cstdint>
 
 namespace {
 
@@ -59,16 +69,178 @@ int estimateTokens(const QString &text) {
     return static_cast<int>((text.toUtf8().size() + 2) / 3) + 8;
 }
 
+// QML hands passphrases over as QString; move the bytes into scrubbing
+// memory (and clear the QString copy) before any vault call, exactly
+// like the desktop PassphraseField -> SecureByteBuffer handoff.
+moodboost::SecureByteBuffer securePassphrase(QString passphrase) {
+    return moodboost::secureFromQStringAndClear(passphrase);
+}
+
+// Repository record -> QML QVariantMap shapes. These are byte-for-byte
+// the map keys the previous data layer produced, so QML is untouched.
+QVariantMap moodToMap(const moodboost::MoodEntry &e) {
+    const QDateTime local = e.localDateTime();
+    return QVariantMap{
+        {QStringLiteral("id"), e.id},
+        {QStringLiteral("moodKey"), e.moodKey},
+        {QStringLiteral("valence"), e.valence},
+        {QStringLiteral("reflection"), e.reflection},
+        {QStringLiteral("note"), e.note},
+        {QStringLiteral("createdAt"), e.createdAt},
+        {QStringLiteral("tzOffsetMin"), e.tzOffsetMin},
+        {QStringLiteral("dateLabel"), local.toString(QStringLiteral("dd MMM yyyy"))},
+        {QStringLiteral("timeLabel"), local.toString(QStringLiteral("hh:mm"))},
+        {QStringLiteral("isoDate"), local.date().toString(Qt::ISODate)},
+    };
+}
+
+QVariantMap taskToMap(const moodboost::TaskItem &t) {
+    QVariantMap m{
+        {QStringLiteral("id"), t.id},
+        {QStringLiteral("title"), t.title},
+        {QStringLiteral("notes"), t.notes},
+        {QStringLiteral("dueDate"), t.dueDate},
+        {QStringLiteral("priority"), t.priority},
+        {QStringLiteral("tags"), t.tags},
+        {QStringLiteral("isCompleted"), t.isCompleted},
+        {QStringLiteral("sortOrder"), t.sortOrder},
+        {QStringLiteral("createdAt"), t.createdAt},
+        {QStringLiteral("updatedAt"), t.updatedAt},
+    };
+    m.insert(QStringLiteral("completedAt"),
+             t.completedAt.has_value() ? QVariant::fromValue(*t.completedAt) : QVariant());
+    return m;
+}
+
+QVariantMap gratitudeToMap(const moodboost::GratitudeEntry &e) {
+    const QDateTime local = moodboost::utcMsToLocalDateTime(e.createdAt, e.tzOffsetMin);
+    return QVariantMap{
+        {QStringLiteral("id"), e.id},
+        {QStringLiteral("prompt"), e.prompt},
+        {QStringLiteral("response"), e.response},
+        {QStringLiteral("reflection"), e.reflection},
+        {QStringLiteral("durationSec"), e.durationSec},
+        {QStringLiteral("createdAt"), e.createdAt},
+        {QStringLiteral("tzOffsetMin"), e.tzOffsetMin},
+        {QStringLiteral("dateLabel"), local.toString(QStringLiteral("dd MMM yyyy"))},
+    };
+}
+
+QVariantMap cachedToMap(const moodboost::CachedContentItem &item) {
+    QVariantMap m{
+        {QStringLiteral("id"), item.identifier},
+        {QStringLiteral("identifier"), item.identifier},
+        {QStringLiteral("title"), item.title},
+        {QStringLiteral("description"), item.description},
+        {QStringLiteral("mediaType"), item.mediaType},
+        {QStringLiteral("category"), item.category},
+        {QStringLiteral("mediaUrl"), item.mediaUrl},
+        {QStringLiteral("url"), item.mediaUrl},
+        {QStringLiteral("licenseUrl"), item.licenseUrl},
+        {QStringLiteral("isFavorite"), item.isFavorite},
+        {QStringLiteral("cachedAt"), item.cachedAt},
+        {QStringLiteral("thumbnail"),
+         QStringLiteral("https://archive.org/services/img/%1").arg(item.identifier)},
+    };
+    m.insert(QStringLiteral("runtimeSec"),
+             item.runtimeSec.has_value() ? QVariant(*item.runtimeSec) : QVariant());
+    m.insert(QStringLiteral("expiresAt"),
+             item.expiresAt.has_value() ? QVariant::fromValue(*item.expiresAt) : QVariant());
+    if (m.value(QStringLiteral("url")).toString().isEmpty()) {
+        m.insert(QStringLiteral("url"),
+                 QStringLiteral("https://archive.org/details/%1").arg(item.identifier));
+    }
+    return m;
+}
+
+moodboost::CachedContentItem cachedFromMap(const QVariantMap &item) {
+    moodboost::CachedContentItem out;
+    out.identifier = item.value(QStringLiteral("identifier"),
+                                item.value(QStringLiteral("id"))).toString().trimmed();
+    out.title = item.value(QStringLiteral("title")).toString();
+    out.description = item.value(QStringLiteral("description")).toString();
+    out.mediaType = item.value(QStringLiteral("mediaType")).toString();
+    out.category = item.value(QStringLiteral("category")).toString();
+    out.mediaUrl = item.value(QStringLiteral("mediaUrl")).toString();
+    if (out.mediaUrl.isEmpty()) {
+        out.mediaUrl = item.value(QStringLiteral("url")).toString();
+    }
+    const QVariant runtime = item.value(QStringLiteral("runtimeSec"));
+    if (runtime.isValid() && runtime.toInt() > 0) {
+        out.runtimeSec = runtime.toInt();
+    }
+    out.licenseUrl = item.value(QStringLiteral("licenseUrl")).toString();
+    out.isFavorite = item.value(QStringLiteral("isFavorite")).toBool();
+    out.cachedAt = item.value(QStringLiteral("cachedAt")).toLongLong();
+    return out;
+}
+
+QVariantMap feedbackToMap(const moodboost::FeedbackEntry &e) {
+    return QVariantMap{
+        {QStringLiteral("id"), e.id},
+        {QStringLiteral("type"), e.type},
+        {QStringLiteral("rating"), e.rating},
+        {QStringLiteral("message"), e.message},
+        {QStringLiteral("createdAt"), e.createdAt},
+    };
+}
+
+QVariantMap gameStatToMap(const moodboost::GameStatRecord &rec) {
+    QVariantMap m{
+        {QStringLiteral("gameId"), rec.gameId},
+        {QStringLiteral("variant"), rec.variant},
+        {QStringLiteral("highScore"), rec.highScore},
+        {QStringLiteral("bestTimeMs"), rec.bestTimeMs.value_or(0)},
+        {QStringLiteral("hasBestTime"), rec.bestTimeMs.has_value()},
+        {QStringLiteral("wins"), rec.wins},
+        {QStringLiteral("losses"), rec.losses},
+        {QStringLiteral("draws"), rec.draws},
+        {QStringLiteral("updatedAt"), rec.updatedAt},
+    };
+    return m;
+}
+
+// Best-effort random overwrite + removal (erase path; mirrors the
+// desktop VaultService secure-wipe file handling).
+void overwriteAndRemove(const QString &path) {
+    if (!QFileInfo::exists(path)) {
+        return;
+    }
+    QFile file(path);
+    if (file.open(QIODevice::ReadWrite)) {
+        const qint64 size = file.size();
+        file.seek(0);
+        QByteArray chunk(32768, Qt::Uninitialized);
+        qint64 remaining = size;
+        while (remaining > 0) {
+            const qint64 n = std::min<qint64>(remaining, chunk.size());
+            moodboost::CryptoUtils::fillRandomBytes(
+                reinterpret_cast<std::uint8_t *>(chunk.data()),
+                static_cast<std::size_t>(n));
+            if (file.write(chunk.constData(), n) <= 0) {
+                break;
+            }
+            remaining -= n;
+        }
+        file.flush();
+        file.close();
+        moodboost::scrubMemory(chunk.data(), static_cast<std::size_t>(chunk.size()));
+    }
+    QFile::remove(path);
+}
+
+#ifdef Q_OS_ANDROID
 // ---- Public Downloads via MediaStore -------------------------------------
 // The app-specific Download folder is invisible to most file managers and
-// awkward over USB. Publishing the .mbbackup through MediaStore puts a
-// real moodboost-backup.mbbackup in the shared Download folder, where a
+// awkward over USB. Publishing the .jwe backup through MediaStore puts a
+// real moodboost-backup.jwe in the shared Download folder, where a
 // PC copy on the phone is also found on import. Both directions fall
 // back to the app-specific folder when MediaStore is unavailable.
 
 QJniObject downloadsResolver() {
-    QJniObject ctx = QJniObject::callStaticObjectMethod(
-        "android/app/ActivityThread", "currentApplication", "()Landroid/app/Application;");
+    // Public Qt 6.2+ native interface (replaces the hidden
+    // android/app/ActivityThread.currentApplication() reflection).
+    const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
     if (!ctx.isValid()) {
         return QJniObject();
     }
@@ -90,7 +262,8 @@ jobjectArray makeStringArray(QJniEnvironment &env, const QStringList &values) {
     return arr;
 }
 
-bool publishToPublicDownloads(const QString &fileName, const QString &srcPath) {
+bool publishToPublicDownloads(const QString &fileName, const QString &srcPath,
+                              const QString &mimeType = QStringLiteral("application/octet-stream")) {
     QFile src(srcPath);
     if (!src.open(QIODevice::ReadOnly)) {
         return false;
@@ -130,7 +303,7 @@ bool publishToPublicDownloads(const QString &fileName, const QString &srcPath) {
         };
         putString("_display_name", fileName);
         if (withMime) {
-            putString("mime_type", QStringLiteral("application/octet-stream"));
+            putString("mime_type", mimeType);
         }
         putString("relative_path", QStringLiteral("Download/"));
         if (withPending) {
@@ -317,6 +490,108 @@ bool copyFromPublicDownloads(const QString &fileName, const QString &destPath) {
     return ok && total > 0;
 }
 
+// ---- Reminder notifications (Java: io.moodboost.android.ReminderReceiver)
+// All scheduling/posting logic lives in the Java receiver (channel,
+// inexact allow-while-idle alarm, self re-arm from intent extras);
+// native code only checks/requests the runtime permission and hands
+// over generic text + time-of-day. Nothing here logs content.
+
+constexpr const char *kReminderReceiverClass = "io/moodboost/android/ReminderReceiver";
+constexpr const char *kPostNotificationsPermission = "android.permission.POST_NOTIFICATIONS";
+
+// "granted"|"denied"|"notDetermined" for the current OS state.
+// Below API 33 there is no runtime permission: granted unless the
+// user disabled app notifications in system settings.
+QString computeNotificationPermissionState(bool requestedBefore) {
+    const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    if (!ctx.isValid()) {
+        return QStringLiteral("unsupported");
+    }
+    if (QNativeInterface::QAndroidApplication::sdkVersion() >= 33) {
+        const QJniObject permission = QJniObject::fromString(
+            QString::fromLatin1(kPostNotificationsPermission));
+        const jint result = ctx.callMethod<jint>(
+            "checkSelfPermission", "(Ljava/lang/String;)I", permission.object());
+        if (result != 0) { // PackageManager.PERMISSION_GRANTED
+            // Rationale=true: asked once, refused, may ask again.
+            // Rationale=false: never asked OR permanently denied;
+            // only the persisted requested flag separates the two.
+            const bool rationale = QNativeInterface::QAndroidApplication::isActivityContext()
+                && ctx.callMethod<jboolean>("shouldShowRequestPermissionRationale",
+                                            "(Ljava/lang/String;)Z", permission.object());
+            return (rationale || requestedBefore) ? QStringLiteral("denied")
+                                                  : QStringLiteral("notDetermined");
+        }
+    }
+    // Permission held (or pre-33): the system app-notification toggle
+    // can still block posting, which the UI should show as denied.
+    const QJniObject serviceName = QJniObject::fromString(QStringLiteral("notification"));
+    const QJniObject manager = ctx.callObjectMethod(
+        "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", serviceName.object());
+    const bool enabled = manager.isValid()
+        && manager.callMethod<jboolean>("areNotificationsEnabled", "()Z");
+    return enabled ? QStringLiteral("granted") : QStringLiteral("denied");
+}
+
+void callReminderSchedule(int hour, int minute, const QString &title,
+                          const QString &body, const QString &channelName) {
+    const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    if (!ctx.isValid()) {
+        return;
+    }
+    QJniObject::callStaticMethod<void>(
+        kReminderReceiverClass, "schedule",
+        "(Landroid/content/Context;IILjava/lang/String;Ljava/lang/String;"
+        "Ljava/lang/String;)V",
+        ctx.object(), hour, minute, QJniObject::fromString(title).object(),
+        QJniObject::fromString(body).object(),
+        QJniObject::fromString(channelName).object());
+}
+
+void callReminderCancel() {
+    const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    if (!ctx.isValid()) {
+        return;
+    }
+    QJniObject::callStaticMethod<void>(kReminderReceiverClass, "cancel",
+                                       "(Landroid/content/Context;)V", ctx.object());
+}
+
+void callReminderCancelNotification() {
+    const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    if (!ctx.isValid()) {
+        return;
+    }
+    QJniObject::callStaticMethod<void>(kReminderReceiverClass, "cancelNotification",
+                                       "(Landroid/content/Context;)V", ctx.object());
+}
+
+void callReminderShowNotification(const QString &title, const QString &body,
+                                  const QString &channelName) {
+    const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    if (!ctx.isValid()) {
+        return;
+    }
+    QJniObject::callStaticMethod<void>(
+        kReminderReceiverClass, "showNotification",
+        "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;"
+        "Ljava/lang/String;)V",
+        ctx.object(), QJniObject::fromString(title).object(),
+        QJniObject::fromString(body).object(),
+        QJniObject::fromString(channelName).object());
+}
+#else // !Q_OS_ANDROID
+// Host stubs: no MediaStore Downloads, no notifications. Callers
+// already treat false as "could not publish" and fall back.
+bool publishToPublicDownloads(const QString &, const QString &,
+                              const QString & = QStringLiteral("application/octet-stream")) {
+    return false;
+}
+bool copyFromPublicDownloads(const QString &, const QString &) {
+    return false;
+}
+#endif // Q_OS_ANDROID
+
 } // namespace
 
 const QVector<AppController::MoodDef> &AppController::moodDefs() {
@@ -338,52 +613,22 @@ const QVector<AppController::MoodDef> &AppController::moodDefs() {
     return defs;
 }
 
-const QVector<AppController::AchievementDef> &AppController::achievementDefinitions() {
-    // Verbatim from desktop AchievementRepository::allDefinitions().
-    static const QVector<AchievementDef> defs = {
-        {QStringLiteral("streak_3"), QStringLiteral("3-Day Spark"), QStringLiteral("Log your mood for 3 consecutive days."), QStringLiteral("🔥")},
-        {QStringLiteral("streak_7"), QStringLiteral("Week of Reflection"), QStringLiteral("Log your mood for 7 consecutive days."), QStringLiteral("🌟")},
-        {QStringLiteral("streak_14"), QStringLiteral("Two-Week Habit"), QStringLiteral("Log your mood for 14 consecutive days."), QStringLiteral("💪")},
-        {QStringLiteral("streak_30"), QStringLiteral("30-Day Dedication"), QStringLiteral("Log your mood for 30 consecutive days."), QStringLiteral("🏆")},
-        {QStringLiteral("streak_60"), QStringLiteral("60-Day Steadfast"), QStringLiteral("Log your mood for 60 consecutive days."), QStringLiteral("💎")},
-        {QStringLiteral("streak_100"), QStringLiteral("Century Club"), QStringLiteral("Log your mood for 100 consecutive days."), QStringLiteral("👑")},
-        {QStringLiteral("streak_365"), QStringLiteral("Full Year of Mindfulness"), QStringLiteral("Log your mood for 365 consecutive days."), QStringLiteral("🌈")},
-        {QStringLiteral("snake_100"), QStringLiteral("Snake Charmer"), QStringLiteral("Score 100 or more points in Snake."), QStringLiteral("🐍")},
-        {QStringLiteral("snake_500"), QStringLiteral("Serpent Master"), QStringLiteral("Score 500 or more points in Snake."), QStringLiteral("🐉")},
-        {QStringLiteral("ttt_hard_win"), QStringLiteral("Grand Tactician"), QStringLiteral("Win a game of Tic-Tac-Toe on Hard difficulty."), QStringLiteral("⭕")},
-        {QStringLiteral("memory_fast"), QStringLiteral("Sharp Mind"), QStringLiteral("Complete Memory Match in record time."), QStringLiteral("🧠")},
-        {QStringLiteral("2048_512"), QStringLiteral("Rising Powers"), QStringLiteral("Reach the 512 tile in 2048."), QStringLiteral("🔢")},
-        {QStringLiteral("2048_2048"), QStringLiteral("2048 Champion"), QStringLiteral("Reach the 2048 tile in 2048."), QStringLiteral("🎯")},
-        {QStringLiteral("minesweeper_win"), QStringLiteral("Mine Clearer"), QStringLiteral("Clear a Minesweeper board."), QStringLiteral("🚩")},
-        {QStringLiteral("tetris_1000"), QStringLiteral("Block Architect"), QStringLiteral("Score 1,000 or more points in Tetris."), QStringLiteral("🧱")},
-    };
-    return defs;
-}
-
-const AppController::AchievementDef *AppController::achievementDefinitionFor(const QString &id) {
-    for (const AchievementDef &d : achievementDefinitions()) {
-        if (d.id == id) {
-            return &d;
-        }
-    }
-    return nullptr;
-}
-
 bool AppController::unlockAchievementInternal(const QString &achievementId) {
-    if (!ensureDb() || achievementId.isEmpty()) {
+    if (!ensureUnlocked() || achievementId.isEmpty()) {
         return false;
     }
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (!m_db.unlockAchievement(achievementId, now)) {
+    if (!m_achievementRepo.unlock(achievementId, now)) {
         return false;
     }
-    const AchievementDef *def = achievementDefinitionFor(achievementId);
+    const moodboost::AchievementDefinition def =
+        moodboost::AchievementRepository::definitionFor(achievementId);
     QVariantMap rec;
     rec.insert(QStringLiteral("achievementId"), achievementId);
     rec.insert(QStringLiteral("id"), achievementId);
-    rec.insert(QStringLiteral("title"), def ? def->title : achievementId);
-    rec.insert(QStringLiteral("description"), def ? def->description : QString());
-    rec.insert(QStringLiteral("emoji"), def ? def->emoji : QStringLiteral("🏅"));
+    rec.insert(QStringLiteral("title"), def.title);
+    rec.insert(QStringLiteral("description"), def.description);
+    rec.insert(QStringLiteral("emoji"), def.badgeEmoji);
     rec.insert(QStringLiteral("unlockedAt"), now);
     rec.insert(QStringLiteral("dateLabel"),
                QDateTime::fromMSecsSinceEpoch(now).toString(QStringLiteral("yyyy-MM-dd")));
@@ -393,20 +638,24 @@ bool AppController::unlockAchievementInternal(const QString &achievementId) {
 
 void AppController::refreshAchievements() {
     m_achievements.clear();
-    if (!m_vaultUnlocked || !m_db.isOpen()) {
+    if (!m_vaultUnlocked || !m_vaultService.store().isOpen()) {
         return;
     }
-    for (const QVariant &v : m_db.fetchAchievements()) {
-        QVariantMap rec = v.toMap();
-        const QString id = rec.value(QStringLiteral("achievementId")).toString();
-        const AchievementDef *def = achievementDefinitionFor(id);
-        rec.insert(QStringLiteral("id"), id);
-        rec.insert(QStringLiteral("title"), def ? def->title : id);
-        rec.insert(QStringLiteral("description"), def ? def->description : QString());
-        rec.insert(QStringLiteral("emoji"), def ? def->emoji : QStringLiteral("🏅"));
-        const qint64 at = rec.value(QStringLiteral("unlockedAt")).toLongLong();
+    for (const moodboost::AchievementRecord &stored : m_achievementRepo.fetchUnlockedDesc()) {
+        const moodboost::AchievementDefinition def =
+            moodboost::AchievementRepository::definitionFor(stored.achievementId);
+        QVariantMap rec;
+        rec.insert(QStringLiteral("achievementId"), stored.achievementId);
+        rec.insert(QStringLiteral("id"), stored.achievementId);
+        rec.insert(QStringLiteral("title"), def.title);
+        rec.insert(QStringLiteral("description"), def.description);
+        rec.insert(QStringLiteral("emoji"), def.badgeEmoji);
+        rec.insert(QStringLiteral("unlockedAt"), stored.unlockedAt);
         rec.insert(QStringLiteral("dateLabel"),
-                   at > 0 ? QDateTime::fromMSecsSinceEpoch(at).toString(QStringLiteral("yyyy-MM-dd")) : QString());
+                   stored.unlockedAt > 0
+                       ? QDateTime::fromMSecsSinceEpoch(stored.unlockedAt)
+                             .toString(QStringLiteral("yyyy-MM-dd"))
+                       : QString());
         m_achievements.append(rec);
     }
 }
@@ -475,12 +724,77 @@ QString AppController::normalizeTaskTags(const QString &rawTags) {
 }
 
 AppController::AppController(QObject *parent)
-    : QObject(parent) {
-    m_torChat = new TorChat(this);
-    m_ai = new AiCompanion(this);
-    connect(m_ai, &AiCompanion::generationFinished, this, &AppController::onAiFinished);
-    connect(m_ai, &AiCompanion::generationFailed, this, &AppController::onAiFailed);
-    m_net = new QNetworkAccessManager(this);
+    : QObject(parent)
+    , m_moodRepo(m_vaultService.store())
+    , m_taskRepo(m_vaultService.store())
+    , m_gratitudeRepo(m_vaultService.store())
+    , m_gameStatsRepo(m_vaultService.store())
+    , m_achievementRepo(m_vaultService.store())
+    , m_contentRepo(m_vaultService.store())
+    , m_feedbackRepo(m_vaultService.store())
+    , m_settingsRepo(m_vaultService.store()) {
+    // Lazy init (cheap-Android startup): TorChat, AiCompanion (which
+    // starts a worker thread) and QNetworkAccessManager are created
+    // on first use via ensureTorChat()/ensureAi()/searchLibrary(),
+    // not here. Library/feedback/settings load on vault unlock.
+    if (QGuiApplication *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        m_baseFontPointSize = app->font().pointSizeF();
+        if (m_baseFontPointSize <= 0) {
+            m_baseFontPointSize = 14.0;
+        }
+        if (QStyleHints *hints = app->styleHints()) {
+            connect(hints, &QStyleHints::colorSchemeChanged, this, [this]() {
+                if (m_themeMode == QLatin1String("system") && !m_darkOverrideSet) {
+                    m_darkMode = systemDark();
+                    emit dataChanged();
+                }
+            });
+        }
+    }
+    // Desktop ReminderService poller: 60 s, very coarse so Android
+    // can coalesce wakeups. Started on unlock, stopped on lock.
+    m_reminderTimer.setTimerType(Qt::VeryCoarseTimer);
+    m_reminderTimer.setInterval(60 * 1000);
+    connect(&m_reminderTimer, &QTimer::timeout, this, [this]() { checkReminderNow(); });
+    m_idleLockTimer.setSingleShot(true);
+    connect(&m_idleLockTimer, &QTimer::timeout, this, [this]() {
+        if (m_vaultUnlocked && !m_backupPickerActive) {
+            lockNow();
+        }
+    });
+    // Notification permission result refresh: there is no activity
+    // result callback for a raw Activity.requestPermissions() call
+    // (QtActivity forwards results only to Qt's own pending
+    // requests), so re-check the OS state whenever the app becomes
+    // active again (permission dialog dismissed, return from system
+    // settings) and poll briefly after a request as a belt-and-braces
+    // path for grant-while-dialog-visible. State is also refreshed
+    // on unlock (refreshParityState) and before reminder toggles.
+    if (QGuiApplication *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        connect(app, &QGuiApplication::applicationStateChanged, this,
+                [this](Qt::ApplicationState state) {
+                    if (state == Qt::ApplicationActive) {
+                        settleNotificationPermissionRequest();
+                        refreshNotificationPermissionState();
+                    }
+                });
+    }
+    m_notificationPermissionPollTimer.setInterval(1000);
+    m_notificationPermissionPollTimer.setTimerType(Qt::CoarseTimer);
+    connect(&m_notificationPermissionPollTimer, &QTimer::timeout, this, [this]() {
+        ++m_notificationPermissionPollTicks;
+        refreshNotificationPermissionState();
+        if (m_notificationPermissionState == QLatin1String("granted")) {
+            settleNotificationPermissionRequest();
+            m_notificationPermissionPollTimer.stop();
+        } else if (m_notificationPermissionPollTicks >= 60) {
+            // Dialog still open (or request never surfaced): stop
+            // polling; the applicationStateChanged path above still
+            // settles the request when the user returns.
+            m_notificationPermissionPollTimer.stop();
+        }
+    });
+    refreshNotificationPermissionState();
 
     QVariantList defList;
     for (const MoodDef &d : moodDefs()) {
@@ -498,25 +812,14 @@ AppController::AppController(QObject *parent)
     loadBundledContent();
     loadHelplines();
 
-    // Vault state: no database access until unlock/create. Theme comes
-    // from the plaintext vault.meta UI prefs (desktop parity).
-    {
-        const Vault::UiPrefs prefs = m_vault.readUiPrefs();
-        if (prefs.theme == QLatin1String("dark")) {
-            m_darkMode = true;
-        }
-        const QString dbPath = m_vault.databasePath();
-        if (QFileInfo::exists(dbPath) && QFileInfo(dbPath).size() > 0 && !m_vault.vaultExists()
-            && !Database::isEncryptedOnDisk(dbPath)) {
-            // Pre-vault plain SQLite DB from earlier Android builds:
-            // keep it aside at create time and migrate rows into the vault.
-            m_legacyPending = true;
-            m_legacyPlainPath = dbPath;
-        }
-    }
+    // Vault state: no vault access until unlock/create. Theme comes
+    // from the JWE protected-header UI prefs (desktop parity). There
+    // is no migration from older vault formats: a first launch with
+    // no moodboost.jwe goes through fresh setup.
+    applyUiPrefs(); // theme (incl. system), language, text scale
     m_backoffTimer.setInterval(1000);
     connect(&m_backoffTimer, &QTimer::timeout, this, [this]() {
-        const int rem = m_vault.remainingBackoffSeconds();
+        const int rem = m_vaultService.remainingBackoffSeconds();
         if (rem != m_vaultBackoffSeconds) {
             m_vaultBackoffSeconds = rem;
             emit dataChanged();
@@ -536,10 +839,42 @@ AppController::AppController(QObject *parent)
 
 }
 
-bool AppController::ensureDb() {
-    m_dbOk = m_vaultUnlocked && m_db.isOpen();
-    return m_dbOk;
+bool AppController::ensureUnlocked() {
+    m_storeOk = m_vaultUnlocked && m_vaultService.isUnlocked();
+    return m_storeOk;
 }
+
+TorChat *AppController::ensureTorChat() const {
+    if (!m_torChat) {
+        auto *self = const_cast<AppController *>(this);
+        m_torChat = new TorChat(self);
+        if (m_vaultUnlocked && m_vaultService.isUnlocked()) {
+            // Persist mute/block/draft/Tor settings in the vault
+            // (desktop keys) once unlocked; unwired on lock.
+            m_torChat->setSettingsAccessors(
+                [self](const QString &k, const QString &f) {
+                    return self->m_settingsRepo.getString(k, f);
+                },
+                [self](const QString &k, const QString &v) {
+                    self->m_settingsRepo.setString(k, v);
+                    return self->m_vaultService.isUnlocked();
+                });
+        }
+    }
+    return m_torChat;
+}
+
+AiCompanion *AppController::ensureAi() const {
+    if (!m_ai) {
+        m_ai = new AiCompanion(const_cast<AppController *>(this));
+        connect(m_ai, &AiCompanion::generationFinished, this, &AppController::onAiFinished);
+        connect(m_ai, &AiCompanion::generationFailed, this, &AppController::onAiFailed);
+    }
+    return m_ai;
+}
+
+QObject *AppController::torChat() const { return ensureTorChat(); }
+QObject *AppController::aiCompanion() const { return ensureAi(); }
 
 void AppController::loadBundledContent() {
     const QJsonArray arr = loadJson(QStringLiteral(":/data/affirmations.json")).array();
@@ -583,6 +918,7 @@ void AppController::loadHelplines() {
         for (const QJsonValue &sv : c.value(QStringLiteral("services")).toArray()) {
             const QJsonObject s = sv.toObject();
             m_helplines.append(QVariantMap{
+                {QStringLiteral("code"), c.value(QStringLiteral("code")).toString()},
                 {QStringLiteral("country"), country},
                 {QStringLiteral("emergency"), emergency},
                 {QStringLiteral("serviceName"), s.value(QStringLiteral("name")).toString()},
@@ -611,7 +947,9 @@ QString AppController::deterministicAffirmationForMood(const QString &moodKey) c
     if (!moodKey.isEmpty()) {
         group = groupForMood(moodKey);
     }
-    const bool useBn = QLocale::system().language() == QLocale::Bengali;
+    const bool useBn = m_languageCode == QLatin1String("bn")
+                       || (m_languageCode != QLatin1String("es")
+                           && QLocale::system().language() == QLocale::Bengali);
     QStringList list = useBn ? m_affirmationsBnByGroup.value(group) : m_affirmationsByGroup.value(group);
     if (list.isEmpty()) {
         list = useBn ? m_allAffirmationsBn : m_allAffirmations;
@@ -632,7 +970,7 @@ QString AppController::deterministicAffirmation() const {
 }
 
 void AppController::reload() {
-    if (!m_vaultUnlocked || !m_db.isOpen()) {
+    if (!m_vaultUnlocked || !m_vaultService.isUnlocked()) {
         m_moodEntries.clear();
         m_tasks.clear();
         m_gratitudeEntries.clear();
@@ -654,14 +992,30 @@ void AppController::reload() {
         m_moodReflectionPreview.clear();
         m_moodReflectionCrisis = false;
         m_moodReflectionBusy = false;
-        m_dbOk = false;
+        m_libraryFavorites.clear();
+        m_libraryHistory.clear();
+        m_libraryCache.clear();
+        m_feedbackEntries.clear();
+        m_reminderDue = false;
+        m_reminderMessage.clear();
+        m_bestScoreCache.clear();
+        m_parityStale = true;
+        m_reminderTimer.stop();
+        m_idleLockTimer.stop();
+        if (QCoreApplication *app = QCoreApplication::instance()) {
+            app->removeEventFilter(this);
+        }
+        m_storeOk = false;
         emit dataChanged();
         return;
     }
-    m_dbOk = true;
+    m_storeOk = true;
 
     // Enrich mood rows with label/emoji for QML.
-    m_moodEntries = m_db.fetchMoods();
+    m_moodEntries.clear();
+    for (const moodboost::MoodEntry &entry : m_moodRepo.fetchAll()) {
+        m_moodEntries.append(moodToMap(entry));
+    }
     for (QVariant &v : m_moodEntries) {
         QVariantMap m = v.toMap();
         const QString key = m.value(QStringLiteral("moodKey")).toString();
@@ -679,9 +1033,21 @@ void AppController::reload() {
         v = m;
     }
 
-    m_tasks = m_db.fetchTasks();
-    m_gratitudeEntries = m_db.fetchGratitude();
-    m_chatMessages = m_db.fetchChat();
+    m_tasks.clear();
+    for (const moodboost::TaskItem &task : m_taskRepo.fetchAll()) {
+        m_tasks.append(taskToMap(task));
+    }
+    m_gratitudeEntries.clear();
+    for (const moodboost::GratitudeEntry &entry : m_gratitudeRepo.fetchAll(100)) {
+        m_gratitudeEntries.append(gratitudeToMap(entry));
+    }
+    // Companion chat is session-only: reload() never touches
+    // m_chatMessages while unlocked, and the locked branch above
+    // clears it. Nothing is read from or written to the vault.
+    if (m_parityStale) {
+        refreshParityState();
+        m_parityStale = false;
+    }
 
     refreshAchievements();
     computeStats();
@@ -825,15 +1191,21 @@ void AppController::computeStats() {
 // ---- Moods ---------------------------------------------------------------
 
 bool AppController::addMood(const QString &moodKey, const QString &note) {
-    if (!ensureDb() || moodKey.isEmpty()) {
+    if (!ensureUnlocked() || moodKey.isEmpty()) {
         return false;
     }
-    const bool ok = m_db.insertMood(moodKey, valenceForMood(moodKey), note.trimmed(),
-                                    QDateTime::currentMSecsSinceEpoch(), tzOffsetMinutesNow());
+    moodboost::MoodEntry entry;
+    entry.moodKey = moodKey;
+    entry.valence = valenceForMood(moodKey);
+    entry.note = note.trimmed();
+    entry.createdAt = QDateTime::currentMSecsSinceEpoch();
+    entry.tzOffsetMin = tzOffsetMinutesNow();
+    const qint64 id = m_moodRepo.insert(entry);
+    const bool ok = id > 0;
     if (ok) {
         // Desktop MoodJournalWidget::onSaveEntry: remember the just-logged
         // entry (the Reflect button acts on it) and hide any old reflection.
-        m_lastMoodEntryId = m_db.lastInsertRowid();
+        m_lastMoodEntryId = id;
         m_pendingMoodReflectionId = 0;
         m_moodReflectionPreview.clear();
         m_moodReflectionCrisis = false;
@@ -845,11 +1217,11 @@ bool AppController::addMood(const QString &moodKey, const QString &note) {
 }
 
 bool AppController::updateMood(qint64 id, const QString &moodKey, const QString &note) {
-    if (!ensureDb() || id <= 0 || moodKey.isEmpty()) {
+    if (!ensureUnlocked() || id <= 0 || moodKey.isEmpty()) {
         return false;
     }
     // Desktop edit dialog: new mood key + valence from its definition.
-    const bool ok = m_db.updateMood(id, moodKey, valenceForMood(moodKey), note.trimmed());
+    const bool ok = m_moodRepo.update(id, moodKey, valenceForMood(moodKey), note.trimmed());
     if (ok) {
         reload();
     }
@@ -857,10 +1229,10 @@ bool AppController::updateMood(qint64 id, const QString &moodKey, const QString 
 }
 
 bool AppController::deleteMood(qint64 id) {
-    if (!ensureDb()) {
+    if (!ensureUnlocked()) {
         return false;
     }
-    const bool ok = m_db.deleteMood(id);
+    const bool ok = m_moodRepo.remove(id);
     if (ok) {
         // Desktop: deleting the last logged entry also hides the reflect
         // button and any reflection card for it.
@@ -878,7 +1250,8 @@ bool AppController::deleteMood(qint64 id) {
 
 bool AppController::reflectMood(qint64 entryId, const QString &text) {
     const QString trimmed = text.trimmed();
-    if (entryId <= 0 || trimmed.isEmpty() || !ensureDb() || m_moodReflectionBusy
+    if (entryId <= 0 || trimmed.isEmpty() || !ensureUnlocked() || aiExplicitlyDisabled()
+        || m_moodReflectionBusy
         || (m_ai && m_ai->busy())) {
         return false;
     }
@@ -911,8 +1284,9 @@ bool AppController::reflectMood(qint64 entryId, const QString &text) {
     if (m_safety.isNonEnglish(trimmed)) {
         return finishWith(m_safety.languageGateResponse(), false);
     }
-    if (m_ai && m_ai->isReady()) {
-        QString sys = m_ai->activeUseNoThink() ? QStringLiteral("/no_think\n") : QString();
+    AiCompanion *ai = ensureAi();
+    if (ai->isReady()) {
+        QString sys = ai->activeUseNoThink() ? QStringLiteral("/no_think\n") : QString();
         sys += QStringLiteral(
             "You are a warm, non-clinical wellness reflection helper. "
             "Offer 2 to 4 supportive, gentle sentences reflecting on the user's note. "
@@ -929,7 +1303,7 @@ bool AppController::reflectMood(qint64 entryId, const QString &text) {
         m_moodReflectionCrisis = false;
         m_moodReflectionBusy = true;
         emit dataChanged();
-        if (m_ai->generateChat(prompt, 150)) {
+        if (ai->generateChat(prompt, 150)) {
             return true; // preview lands via onAiFinished()
         }
         m_pendingMoodReflectionId = 0;
@@ -939,11 +1313,11 @@ bool AppController::reflectMood(qint64 entryId, const QString &text) {
 }
 
 bool AppController::saveMoodReflection(qint64 entryId, const QString &text) {
-    if (!ensureDb() || entryId <= 0 || text.trimmed().isEmpty()) {
+    if (!ensureUnlocked() || entryId <= 0 || text.trimmed().isEmpty()) {
         return false;
     }
     // Desktop MoodJournalWidget::onSaveReflectionClicked.
-    const bool ok = m_db.setMoodReflection(entryId, text.trimmed());
+    const bool ok = m_moodRepo.saveReflection(entryId, text.trimmed());
     if (ok) {
         reload();
     }
@@ -962,12 +1336,14 @@ void AppController::dismissMoodReflection() {
 // ---- Tasks ---------------------------------------------------------------
 
 bool AppController::addTask(const QString &title, int priority, const QString &dueDateIso) {
-    if (!ensureDb() || title.trimmed().isEmpty()) {
+    if (!ensureUnlocked() || title.trimmed().isEmpty()) {
         return false;
     }
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    const int p = qBound(0, priority, 2);
-    const bool ok = m_db.insertTask(title.trimmed(), p, dueDateIso.trimmed(), now, now);
+    moodboost::TaskItem task;
+    task.title = title.trimmed();
+    task.dueDate = dueDateIso.trimmed();
+    task.priority = qBound(0, priority, 2);
+    const bool ok = m_taskRepo.insert(task) > 0;
     if (ok) {
         reload();
     }
@@ -976,13 +1352,17 @@ bool AppController::addTask(const QString &title, int priority, const QString &d
 
 bool AppController::addTaskFull(const QString &title, const QString &notes, const QString &dueDateIso,
                                 int priority, const QString &tags, bool completed) {
-    if (!ensureDb() || title.trimmed().isEmpty()) {
+    if (!ensureUnlocked() || title.trimmed().isEmpty()) {
         return false;
     }
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    const int p = qBound(0, priority, 2);
-    const bool ok = m_db.insertTaskFull(title.trimmed(), notes.trimmed(), dueDateIso.trimmed(), p,
-                                        normalizeTaskTags(tags), completed, now, now, now);
+    moodboost::TaskItem task;
+    task.title = title.trimmed();
+    task.notes = notes.trimmed();
+    task.dueDate = dueDateIso.trimmed();
+    task.priority = qBound(0, priority, 2);
+    task.tags = normalizeTaskTags(tags);
+    task.isCompleted = completed;
+    const bool ok = m_taskRepo.insert(task) > 0;
     if (ok) {
         reload();
     }
@@ -992,13 +1372,20 @@ bool AppController::addTaskFull(const QString &title, const QString &notes, cons
 bool AppController::updateTask(qint64 id, const QString &title, const QString &notes,
                                const QString &dueDateIso, int priority, const QString &tags,
                                bool completed) {
-    if (!ensureDb() || id <= 0 || title.trimmed().isEmpty()) {
+    if (!ensureUnlocked() || id <= 0 || title.trimmed().isEmpty()) {
         return false;
     }
-    const int p = qBound(0, priority, 2);
-    const bool ok = m_db.updateTask(id, title.trimmed(), notes.trimmed(), dueDateIso.trimmed(), p,
-                                    normalizeTaskTags(tags), completed,
-                                    QDateTime::currentMSecsSinceEpoch());
+    // Preserve the stored completedAt when a completed task stays
+    // completed (desktop TaskRepository::update semantics).
+    moodboost::TaskItem task = m_taskRepo.findById(id).value_or(moodboost::TaskItem{});
+    task.id = id;
+    task.title = title.trimmed();
+    task.notes = notes.trimmed();
+    task.dueDate = dueDateIso.trimmed();
+    task.priority = qBound(0, priority, 2);
+    task.tags = normalizeTaskTags(tags);
+    task.isCompleted = completed;
+    const bool ok = m_taskRepo.update(task);
     if (ok) {
         reload();
     }
@@ -1006,10 +1393,15 @@ bool AppController::updateTask(qint64 id, const QString &title, const QString &n
 }
 
 bool AppController::reorderTasks(const QVariantList &orderedIds) {
-    if (!ensureDb() || orderedIds.isEmpty()) {
+    if (!ensureUnlocked() || orderedIds.isEmpty()) {
         return false;
     }
-    const bool ok = m_db.reorderTasks(orderedIds);
+    QVector<qint64> ids;
+    ids.reserve(orderedIds.size());
+    for (const QVariant &v : orderedIds) {
+        ids.append(v.toLongLong());
+    }
+    const bool ok = m_taskRepo.updateSortOrders(ids);
     if (ok) {
         reload();
     }
@@ -1017,10 +1409,10 @@ bool AppController::reorderTasks(const QVariantList &orderedIds) {
 }
 
 bool AppController::toggleTask(qint64 id, bool completed) {
-    if (!ensureDb()) {
+    if (!ensureUnlocked()) {
         return false;
     }
-    const bool ok = m_db.setTaskCompleted(id, completed, QDateTime::currentMSecsSinceEpoch());
+    const bool ok = m_taskRepo.setCompleted(id, completed);
     if (ok) {
         reload();
     }
@@ -1028,10 +1420,10 @@ bool AppController::toggleTask(qint64 id, bool completed) {
 }
 
 bool AppController::deleteTask(qint64 id) {
-    if (!ensureDb()) {
+    if (!ensureUnlocked()) {
         return false;
     }
-    const bool ok = m_db.deleteTask(id);
+    const bool ok = m_taskRepo.remove(id);
     if (ok) {
         reload();
     }
@@ -1041,11 +1433,15 @@ bool AppController::deleteTask(qint64 id) {
 // ---- Gratitude / affirmations --------------------------------------------
 
 bool AppController::addGratitude(const QString &response) {
-    if (!ensureDb() || response.trimmed().isEmpty()) {
+    if (!ensureUnlocked() || response.trimmed().isEmpty()) {
         return false;
     }
-    const bool ok = m_db.insertGratitude(m_gratitudePrompt, response.trimmed(),
-                                         QDateTime::currentMSecsSinceEpoch(), tzOffsetMinutesNow());
+    moodboost::GratitudeEntry entry;
+    entry.prompt = m_gratitudePrompt;
+    entry.response = response.trimmed();
+    entry.createdAt = QDateTime::currentMSecsSinceEpoch();
+    entry.tzOffsetMin = tzOffsetMinutesNow();
+    const bool ok = m_gratitudeRepo.insert(entry) > 0;
     if (ok) {
         reload();
     }
@@ -1054,14 +1450,15 @@ bool AppController::addGratitude(const QString &response) {
 
 bool AppController::reflectGratitude(qint64 entryId, const QString &text) {
     const QString trimmed = text.trimmed();
-    if (entryId <= 0 || trimmed.isEmpty() || !ensureDb() || (m_ai && m_ai->busy())) {
+    if (entryId <= 0 || trimmed.isEmpty() || !ensureUnlocked() || aiExplicitlyDisabled()
+        || (m_ai && m_ai->busy())) {
         return false;
     }
     // Same deterministic pipeline as chat (desktop requestReflection):
     // crisis -> injection -> advice templates -> supportive -> language
     // gate, all before any model use and without a model-readiness gate.
     auto finishWith = [this, entryId](const QString &reply, bool crisis) {
-        m_db.setGratitudeReflection(entryId, reply);
+        m_gratitudeRepo.saveReflection(entryId, reply);
         m_crisisAlert = crisis;
         reload();
         return true;
@@ -1083,8 +1480,9 @@ bool AppController::reflectGratitude(qint64 entryId, const QString &text) {
     if (m_safety.isNonEnglish(trimmed)) {
         return finishWith(m_safety.languageGateResponse(), false);
     }
-    if (m_ai && m_ai->isReady()) {
-        QString sys = m_ai->activeUseNoThink() ? QStringLiteral("/no_think\n") : QString();
+    AiCompanion *ai = ensureAi();
+    if (ai->isReady()) {
+        QString sys = ai->activeUseNoThink() ? QStringLiteral("/no_think\n") : QString();
         sys += QStringLiteral(
             "You are a warm, non-clinical wellness reflection helper. "
             "Offer 2 to 4 supportive, gentle sentences reflecting on the user's note. "
@@ -1097,7 +1495,7 @@ bool AppController::reflectGratitude(qint64 entryId, const QString &text) {
         const QString prompt = QStringLiteral("<|im_start|>system\n%1<|im_end|>\n<|im_start|>user\n%2<|im_end|>\n<|im_start|>assistant\n")
                                    .arg(sys, user);
         m_pendingReflectionId = entryId;
-        if (m_ai->generateChat(prompt, 150)) {
+        if (ai->generateChat(prompt, 150)) {
             return true; // result lands via onAiFinished()
         }
         m_pendingReflectionId = 0;
@@ -1145,21 +1543,23 @@ void AppController::refreshAffirmation() {
 
 QString AppController::sendCompanion(const QString &text) {
     const QString trimmed = text.trimmed();
-    if (trimmed.isEmpty() || !ensureDb() || (m_ai && m_ai->busy())) {
+    // Desktop ai_enabled gate: false (explicit or absent) disables
+    // the companion.
+    if (trimmed.isEmpty() || !ensureUnlocked() || aiExplicitlyDisabled()
+        || (m_ai && m_ai->busy())) {
         return {};
     }
     const QVariantList historyBefore = m_chatMessages; // prior turns (prompt)
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    m_db.insertChat(QStringLiteral("user"), trimmed, now);
+    appendChat(QStringLiteral("user"), trimmed, now);
 
     // Deterministic safety pipeline (ported from desktop AIService):
     // crisis -> injection -> advice templates -> supportive -> language
     // gate. Fixed texts come from SafetyFilter; the LLM is skipped on
     // every one of these paths, with or without a downloaded model.
     auto finishWith = [this, now](const QString &reply, bool crisis) {
-        m_db.insertChat(QStringLiteral("assistant"), reply, now + 1);
+        appendChat(QStringLiteral("assistant"), reply, now + 1);
         m_crisisAlert = crisis;
-        m_chatMessages = m_db.fetchChat();
         emit dataChanged();
         return reply;
     };
@@ -1185,7 +1585,8 @@ QString AppController::sendCompanion(const QString &text) {
     // English supportive-listening text only reaches the model, and only
     // when it is downloaded and the device has enough RAM (templates-only
     // notice otherwise, exactly like the desktop dispatch gate).
-    if (m_ai && m_ai->isReady()) {
+    AiCompanion *ai = ensureAi();
+    if (ai->isReady()) {
         QString moodLabelValue;
         for (const MoodDef &d : moodDefs()) {
             if (d.key == m_todayMoodKey) {
@@ -1193,7 +1594,7 @@ QString AppController::sendCompanion(const QString &text) {
                 break;
             }
         }
-        QString system = m_ai->activeUseNoThink() ? QStringLiteral("/no_think\n") : QString();
+        QString system = ai->activeUseNoThink() ? QStringLiteral("/no_think\n") : QString();
         system += QStringLiteral(
             "You are Moodboost Companion, an offline, privacy-first supportive-listening assistant. "
             "Your only job is to listen warmly, reflect briefly (2 to 5 sentences), and encourage the person. "
@@ -1237,9 +1638,8 @@ QString AppController::sendCompanion(const QString &text) {
 
         m_pendingAiUserText = trimmed;
         m_crisisAlert = false;
-        m_chatMessages = m_db.fetchChat();
         emit dataChanged();
-        if (m_ai->generateChat(prompt, 400)) {
+        if (ai->generateChat(prompt, 400)) {
             return QString(); // buffered reply arrives via onAiFinished()
         }
     }
@@ -1248,7 +1648,7 @@ QString AppController::sendCompanion(const QString &text) {
 }
 
 void AppController::onAiFinished(const QString &text) {
-    if (!ensureDb()) {
+    if (!ensureUnlocked()) {
         return;
     }
     // Output filter (blocklist + classifier + English-only gate). Blocked
@@ -1277,19 +1677,18 @@ void AppController::onAiFinished(const QString &text) {
     if (m_pendingReflectionId > 0) {
         const qint64 entryId = m_pendingReflectionId;
         m_pendingReflectionId = 0;
-        m_db.setGratitudeReflection(entryId, clean);
+        m_gratitudeRepo.saveReflection(entryId, clean);
         m_crisisAlert = filtered.crisisDetected;
         reload();
         return;
     }
-    m_db.insertChat(QStringLiteral("assistant"), clean, QDateTime::currentMSecsSinceEpoch());
+    appendChat(QStringLiteral("assistant"), clean, QDateTime::currentMSecsSinceEpoch());
     m_crisisAlert = filtered.crisisDetected;
-    m_chatMessages = m_db.fetchChat();
     emit dataChanged();
 }
 
 void AppController::onAiFailed(const QString &) {
-    if (!ensureDb()) {
+    if (!ensureUnlocked()) {
         return;
     }
     // Fail closed (like desktop emitFailClosed): never surface raw errors.
@@ -1304,21 +1703,17 @@ void AppController::onAiFailed(const QString &) {
     if (m_pendingReflectionId > 0) {
         const qint64 entryId = m_pendingReflectionId;
         m_pendingReflectionId = 0;
-        m_db.setGratitudeReflection(entryId, m_safety.safeFallbackMessage());
+        m_gratitudeRepo.saveReflection(entryId, m_safety.safeFallbackMessage());
         reload();
         return;
     }
-    m_db.insertChat(QStringLiteral("assistant"), m_safety.safeFallbackMessage(),
-                    QDateTime::currentMSecsSinceEpoch());
-    m_chatMessages = m_db.fetchChat();
+    appendChat(QStringLiteral("assistant"), m_safety.safeFallbackMessage(),
+               QDateTime::currentMSecsSinceEpoch());
     emit dataChanged();
 }
 
 void AppController::clearChat() {
-    if (!ensureDb()) {
-        return;
-    }
-    m_db.clearChat();
+    // Session-only history: clearing is purely in-memory.
     m_safety.resetTurnWindow();
     m_crisisAlert = false;
     m_chatMessages.clear();
@@ -1333,6 +1728,14 @@ void AppController::dismissCrisisAlert() {
 // ---- Library (Internet Archive) ------------------------------------------
 
 void AppController::searchLibrary(const QString &query, const QString &moodKey) {
+    if (ensureUnlocked() && !m_onlineContentEnabled) {
+        // Desktop online_content_enabled=false: no network, serve the
+        // offline cache instead.
+        loadLibraryOffline();
+        m_libraryError = QStringLiteral("Online content is turned off. Showing your saved library.");
+        emit dataChanged();
+        return;
+    }
     if (m_libraryReply) {
         m_libraryReply->abort();
         m_libraryReply->deleteLater();
@@ -1380,6 +1783,9 @@ void AppController::searchLibrary(const QString &query, const QString &moodKey) 
     m_libraryError.clear();
     emit dataChanged();
 
+    if (!m_net) {
+        m_net = new QNetworkAccessManager(this); // lazy, first search
+    }
     m_libraryReply = m_net->get(request);
     connect(m_libraryReply, &QNetworkReply::finished, this, [this]() {
         QNetworkReply *reply = qobject_cast<QNetworkReply *>(sender());
@@ -1398,7 +1804,11 @@ void AppController::onLibraryFinished(QNetworkReply *reply) {
                    << reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         // Aborted superseded requests also land here; only surface real errors.
         if (reply == m_libraryReply) {
-            m_libraryError = QStringLiteral("Could not reach archive.org. Check your connection and try again.");
+            // Offline-first: fall back to cached/favorite items.
+            loadLibraryOffline();
+            m_libraryError = m_libraryItems.isEmpty()
+                ? QStringLiteral("Could not reach archive.org. Check your connection and try again.")
+                : QStringLiteral("Could not reach archive.org. Showing your saved library.");
         }
     } else {
         const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
@@ -1419,12 +1829,28 @@ void AppController::onLibraryFinished(QNetworkReply *reply) {
             }
             m_libraryItems.append(QVariantMap{
                 {QStringLiteral("id"), id},
+                {QStringLiteral("identifier"), id},
                 {QStringLiteral("title"), o.value(QStringLiteral("title")).toString()},
                 {QStringLiteral("description"), desc},
                 {QStringLiteral("mediaType"), o.value(QStringLiteral("mediatype")).toString()},
                 {QStringLiteral("thumbnail"), QStringLiteral("https://archive.org/services/img/%1").arg(id)},
                 {QStringLiteral("url"), QStringLiteral("https://archive.org/details/%1").arg(id)},
+                {QStringLiteral("isFavorite"),
+                 m_vaultUnlocked && m_contentRepo.isFavorite(id)},
             });
+        }
+        if (m_vaultUnlocked && m_vaultService.isUnlocked() && !m_libraryItems.isEmpty()) {
+            // Persist to the desktop cache (30-day TTL, favorites
+            // preserved via the isFavorite flag computed above) in
+            // one document update; refresh parity lists.
+            QVector<moodboost::CachedContentItem> batch;
+            batch.reserve(m_libraryItems.size());
+            for (const QVariant &v : m_libraryItems) {
+                batch.append(cachedFromMap(v.toMap()));
+            }
+            m_contentRepo.upsertCachedBatch(batch);
+            m_libraryFavorites = fetchLibraryCacheList(true);
+            m_libraryCache = fetchLibraryCacheList(false);
         }
         if (m_libraryItems.isEmpty()) {
             m_libraryError = QStringLiteral("No results found. Try a different search.");
@@ -1439,12 +1865,27 @@ void AppController::onLibraryFinished(QNetworkReply *reply) {
 }
 
 void AppController::openUrl(const QString &url) {
-    if (!url.isEmpty()) {
-        QDesktopServices::openUrl(QUrl(url));
+    if (url.isEmpty()) {
+        return;
     }
+    // Record archive.org item views in content_history (desktop
+    // LibraryBridge::openResultItem -> recordView). Other URLs
+    // (tel:, helplines) are not library history.
+    const QString marker = QStringLiteral("archive.org/details/");
+    const qsizetype at = url.indexOf(marker);
+    if (at >= 0 && ensureUnlocked()) {
+        QString identifier = url.mid(at + marker.size());
+        identifier = identifier.section(QLatin1Char('/'), 0, 0)
+                         .section(QLatin1Char('?'), 0, 0)
+                         .section(QLatin1Char('#'), 0, 0);
+        if (!identifier.isEmpty()) {
+            recordLibraryView(identifier);
+        }
+    }
+    QDesktopServices::openUrl(QUrl(url));
 }
 
-// ---- Vault (desktop parity) ------------------------------------------------
+// ---- Vault (desktop JWE parity) --------------------------------------------
 
 void AppController::setVaultStatus(const QString &text) {
     m_vaultStatusText = text;
@@ -1453,7 +1894,7 @@ void AppController::setVaultStatus(const QString &text) {
 
 QVariantMap AppController::passphraseStrength(const QString &passphrase) {
     QString feedback;
-    const int score = Vault::evaluatePassphraseStrength(passphrase, &feedback);
+    const int score = moodboost::CryptoUtils::evaluatePassphraseStrength(passphrase, &feedback);
     return QVariantMap{
         {QStringLiteral("score"), score},
         {QStringLiteral("feedback"), feedback},
@@ -1461,27 +1902,49 @@ QVariantMap AppController::passphraseStrength(const QString &passphrase) {
 }
 
 int AppController::vaultBackoffRemaining() {
-    return m_vault.remainingBackoffSeconds();
+    return m_vaultService.remainingBackoffSeconds();
 }
 
-// Called after Vault create/unlock/import has opened m_db in place
-// (desktop VaultService leaves its Database open the same way).
-void AppController::onVaultOpen() {
-    if (!m_db.isOpen()) {
-        m_vault.lock();
-        setVaultStatus(QStringLiteral("Could not open the vault database."));
+// Called after VaultService create/unlock/import has opened the
+// in-memory store (desktop MainBridge::onVaultUnlocked equivalent).
+void AppController::onVaultOpen(bool freshCreate) {
+    if (!m_vaultService.isUnlocked()) {
+        m_vaultService.lockVault();
+        setVaultStatus(QStringLiteral("Could not open the vault."));
         return;
     }
     m_vaultUnlocked = true;
-    m_dbOk = true;
-    const Vault::UiPrefs prefs = m_vault.readUiPrefs();
-    if (prefs.theme == QLatin1String("dark")) {
-        m_darkMode = true;
-    } else if (prefs.theme == QLatin1String("light")) {
-        m_darkMode = false;
+    m_storeOk = true;
+    m_chatMessages.clear(); // new vault session, no carried-over chat
+    m_bestScoreCache.clear();
+    if (m_torChat) {
+        auto *self = this;
+        m_torChat->setSettingsAccessors(
+            [self](const QString &k, const QString &f) {
+                return self->m_settingsRepo.getString(k, f);
+            },
+            [self](const QString &k, const QString &v) {
+                self->m_settingsRepo.setString(k, v);
+                return self->m_vaultService.isUnlocked();
+            });
     }
-    m_displayName = m_db.setting(QStringLiteral("display_name"));
-    reload();
+    if (freshCreate) {
+        // Persist the theme/language/text-scale chosen before setup
+        // into the new vault's protected header.
+        moodboost::VaultUiPrefs prefs;
+        prefs.theme = m_themeMode;
+        prefs.language = m_languageCode;
+        prefs.textScale = m_textScale;
+        (void)m_vaultService.updateUiPrefs(prefs, nullptr);
+    }
+    applyUiPrefs();
+    m_displayName = m_settingsRepo.displayName();
+    m_parityStale = true;
+    m_vaultService.recordRecentVault(m_vaultService.vaultFilePath());
+    reload(); // refreshes parity state (settings/library/feedback/...)
+    m_reminderTimer.start();
+    armIdleLock();
+    checkReminderNow();
     m_dailyAffirmation = deterministicAffirmation();
     emit dataChanged();
 }
@@ -1490,64 +1953,33 @@ bool AppController::createVault(const QString &displayName, const QString &passp
     if (m_vaultBusy || m_vaultUnlocked) {
         return false;
     }
+    if (m_vaultService.vaultExists()) {
+        setVaultStatus(QStringLiteral("A vault already exists on this device. Unlock it, or delete the existing vault before creating a new one."));
+        return false;
+    }
     if (passphrase.size() < 10) {
         setVaultStatus(QStringLiteral("Master passphrase must be at least 10 characters long."));
         return false;
     }
-    // Move any legacy plain DB aside so the vault file can be created
-    // at the same path; it is migrated in after first unlock.
-    QString legacyPath;
-    bool hasLegacy = false;
-    if (m_legacyPending && QFileInfo::exists(m_legacyPlainPath)) {
-        legacyPath = m_vault.databasePath() + QStringLiteral(".legacy-plain");
-        QFile::remove(legacyPath);
-        if (QFile::rename(m_legacyPlainPath, legacyPath)) {
-            hasLegacy = true;
-            for (const QString &suffix : {QStringLiteral("-wal"), QStringLiteral("-shm"), QStringLiteral("-journal")}) {
-                QFile::rename(m_legacyPlainPath + suffix, legacyPath + suffix);
-            }
-        }
-    }
     m_vaultBusy = true;
     setVaultStatus(QStringLiteral("Creating your encrypted vault. This can take a few seconds…"));
     const QString cleanName = displayName.trimmed();
-    std::thread([this, passphrase, cleanName, legacyPath, hasLegacy]() {
-        QByteArray key;
-        QString err;
-        const bool ok = m_vault.createVault(m_db, passphrase, cleanName, key, &err);
-        QMetaObject::invokeMethod(this, [this, key, ok, err, legacyPath, hasLegacy]() mutable {
+    std::thread([this, passphrase, cleanName]() mutable {
+        moodboost::SecureByteBuffer pass = securePassphrase(passphrase);
+        const moodboost::VaultResult result = m_vaultService.createVault(pass, cleanName);
+        moodboost::scrubMemory(pass.data(), pass.size());
+        pass.clear();
+        QMetaObject::invokeMethod(this, [this, result]() {
             m_vaultBusy = false;
-            if (!ok) {
-                if (hasLegacy) {
-                    QFile::remove(m_vault.databasePath());
-                    QFile::rename(legacyPath, m_vault.databasePath());
-                    for (const QString &suffix : {QStringLiteral("-wal"), QStringLiteral("-shm"), QStringLiteral("-journal")}) {
-                        QFile::rename(legacyPath + suffix, m_vault.databasePath() + suffix);
-                    }
-                    m_legacyPending = true;
-                }
-                key.fill('\0');
-                setVaultStatus(err.isEmpty() ? QStringLiteral("Could not create the vault.") : err);
+            if (!result.ok()) {
+                setVaultStatus(result.errorMessage.isEmpty()
+                                   ? QStringLiteral("Could not create the vault.")
+                                   : result.errorMessage);
                 return;
             }
-            onVaultOpen();
-            key.fill('\0');
+            onVaultOpen(true);
             if (!m_vaultUnlocked) {
                 return;
-            }
-            if (hasLegacy) {
-                QString ierr;
-                if (m_db.importPlainRowsFrom(legacyPath, &ierr)) {
-                    QFile::remove(legacyPath);
-                    QFile::remove(legacyPath + QStringLiteral("-wal"));
-                    QFile::remove(legacyPath + QStringLiteral("-shm"));
-                    QFile::remove(legacyPath + QStringLiteral("-journal"));
-                    m_legacyPending = false;
-                    reload();
-                } else {
-                    setVaultStatus(QStringLiteral("Vault created, but your previous local data could not be migrated: %1").arg(ierr));
-                    return;
-                }
             }
             setVaultStatus(m_displayName.isEmpty()
                                ? QStringLiteral("Vault created and unlocked.")
@@ -1561,11 +1993,11 @@ bool AppController::unlockVault(const QString &passphrase) {
     if (m_vaultBusy || m_vaultUnlocked) {
         return false;
     }
-    if (!m_vault.vaultExists()) {
+    if (!m_vaultService.vaultExists()) {
         setVaultStatus(QStringLiteral("No vault found yet. Create one first."));
         return false;
     }
-    const int rem = m_vault.remainingBackoffSeconds();
+    const int rem = m_vaultService.remainingBackoffSeconds();
     if (rem > 0) {
         m_vaultBackoffSeconds = rem;
         m_backoffTimer.start();
@@ -1578,16 +2010,18 @@ bool AppController::unlockVault(const QString &passphrase) {
     }
     m_vaultBusy = true;
     setVaultStatus(QStringLiteral("Unlocking encrypted vault…"));
-    std::thread([this, passphrase]() {
-        QByteArray key;
-        QString err;
-        const bool ok = m_vault.unlock(m_db, passphrase, key, &err);
-        QMetaObject::invokeMethod(this, [this, key, ok, err]() mutable {
+    std::thread([this, passphrase]() mutable {
+        moodboost::SecureByteBuffer pass = securePassphrase(passphrase);
+        const moodboost::VaultResult result = m_vaultService.unlockVault(pass);
+        moodboost::scrubMemory(pass.data(), pass.size());
+        pass.clear();
+        QMetaObject::invokeMethod(this, [this, result]() {
             m_vaultBusy = false;
-            if (!ok) {
-                key.fill('\0');
-                setVaultStatus(err.isEmpty() ? QStringLiteral("Incorrect passphrase") : err);
-                const int rem2 = m_vault.remainingBackoffSeconds();
+            if (!result.ok()) {
+                setVaultStatus(result.errorMessage.isEmpty()
+                                   ? QStringLiteral("Incorrect passphrase")
+                                   : result.errorMessage);
+                const int rem2 = m_vaultService.remainingBackoffSeconds();
                 if (rem2 > 0) {
                     m_vaultBackoffSeconds = rem2;
                     m_backoffTimer.start();
@@ -1596,7 +2030,6 @@ bool AppController::unlockVault(const QString &passphrase) {
                 return;
             }
             onVaultOpen();
-            key.fill('\0');
             if (m_vaultUnlocked) {
                 setVaultStatus(QString());
             }
@@ -1609,30 +2042,35 @@ void AppController::lockNow() {
     if (!m_vaultUnlocked) {
         return;
     }
-    m_torChat->disconnectChat(); // ephemeral Tor chat never survives a lock
-    m_ai->unloadModel();         // free the model (GBs of RAM) on lock, like desktop
+    if (m_torChat) {
+        m_torChat->clearForLock(); // disconnect + drop RAM lists/engine
+        m_torChat->setSettingsAccessors({}, {}); // vault closing
+    }
+    if (m_ai) {
+        m_ai->unloadModel(); // free the model (GBs of RAM) on lock, like desktop
+    }
+    m_darkOverrideSet = false; // "system" theme honored fresh next unlock
     m_safety.resetTurnWindow();
     m_pendingReflectionId = 0;
     m_pendingMoodReflectionId = 0;
     m_moodReflectionPreview.clear();
     m_moodReflectionCrisis = false;
     m_moodReflectionBusy = false;
-    m_db.close();
-    m_vault.lock();
-    m_vault.removeStaleSidecars();
+    m_pendingImportPassphrase.clear();
+    m_vaultService.lockVault(); // flushes pending save, scrubs secrets
     m_vaultUnlocked = false;
-    m_dbOk = false;
+    m_storeOk = false;
     m_displayName.clear();
     m_vaultStatusText.clear();
-    reload(); // guarded: clears all lists while locked
+    reload(); // guarded: clears all lists (incl. session chat) while locked
 }
 
 void AppController::setDisplayName(const QString &name) {
-    if (!ensureDb()) {
+    if (!ensureUnlocked()) {
         return;
     }
     const QString clean = name.trimmed();
-    m_db.setSetting(QStringLiteral("display_name"), clean);
+    m_settingsRepo.setDisplayName(clean);
     m_displayName = clean;
     emit dataChanged();
 }
@@ -1646,50 +2084,69 @@ bool AppController::changePassphrase(const QString &currentPassphrase, const QSt
         return false;
     }
     m_vaultBusy = true;
-    setVaultStatus(QStringLiteral("Deriving new key…"));
-    std::thread([this, currentPassphrase, newPassphrase]() {
-        Vault::KdfParams params;
-        QByteArray newKey;
-        QString err;
-        const bool ok = m_vault.prepareNewKey(currentPassphrase, newPassphrase, params, newKey, &err);
-        QMetaObject::invokeMethod(this, [this, params, newKey, ok, err]() mutable {
+    setVaultStatus(QStringLiteral("Re-encrypting vault with the new passphrase…"));
+    std::thread([this, currentPassphrase, newPassphrase]() mutable {
+        moodboost::SecureByteBuffer current = securePassphrase(currentPassphrase);
+        moodboost::SecureByteBuffer next = securePassphrase(newPassphrase);
+        const moodboost::VaultResult result = m_vaultService.changePassphrase(current, next);
+        moodboost::scrubMemory(current.data(), current.size());
+        moodboost::scrubMemory(next.data(), next.size());
+        current.clear();
+        next.clear();
+        QMetaObject::invokeMethod(this, [this, result]() {
             m_vaultBusy = false;
-            if (!ok) {
-                newKey.fill('\0');
-                setVaultStatus(err);
-                return;
-            }
-            QString applyErr;
-            const bool applied = m_vault.applyNewKey(m_db, params, newKey, &applyErr);
-            newKey.fill('\0');
-            setVaultStatus(applied ? QStringLiteral("Passphrase changed. Use your new passphrase next time you unlock.")
-                                   : applyErr);
+            setVaultStatus(result.ok()
+                               ? QStringLiteral("Passphrase changed. Use your new passphrase next time you unlock.")
+                               : result.errorMessage);
         }, Qt::QueuedConnection);
     }).detach();
     return true;
 }
 
 bool AppController::exportVaultBackup(const QString &backupPassphrase) {
-    if (!ensureDb()) {
+    // Desktop semantics: export is an exact encrypted copy of the
+    // live .jwe vault and opens with the current vault passphrase
+    // (there is no separate backup passphrase). The QML field is
+    // therefore verified against the active passphrase before export.
+    if (!ensureUnlocked()) {
         setVaultStatus(QStringLiteral("Unlock your vault first to export an encrypted backup."));
         return false;
     }
-    if (backupPassphrase.size() < 10) {
-        setVaultStatus(QStringLiteral("Backup passphrase must be at least 10 characters."));
+    if (m_vaultBusy) {
         return false;
     }
-    const QString dest = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)
-                         + QStringLiteral("/moodboost-backup.mbbackup");
-    QString err;
-    const bool ok = m_vault.exportBackup(m_db, dest, backupPassphrase, &err);
-    if (ok) {
-        // Also publish to the shared Download folder so the file is
-        // visible to file managers and USB transfer, like on desktop.
-        publishToPublicDownloads(QStringLiteral("moodboost-backup.mbbackup"), dest);
+    {
+        moodboost::SecureByteBuffer pass = securePassphrase(backupPassphrase);
+        const bool matches = m_vaultService.verifyCurrentPassphrase(pass);
+        moodboost::scrubMemory(pass.data(), pass.size());
+        pass.clear();
+        if (!matches) {
+            setVaultStatus(QStringLiteral("Enter your current vault passphrase to export. The backup opens with that same passphrase."));
+            return false;
+        }
     }
-    setVaultStatus(ok ? QStringLiteral("Encrypted backup saved to Downloads/moodboost-backup.mbbackup. Keep it safe, it needs its passphrase.")
-                      : err);
-    return ok;
+    const QString dest = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)
+                         + QStringLiteral("/moodboost-backup.jwe");
+    QDir().mkpath(QFileInfo(dest).absolutePath());
+    m_vaultBusy = true;
+    setVaultStatus(QStringLiteral("Exporting encrypted backup…"));
+    std::thread([this, dest]() {
+        const moodboost::VaultResult result = m_vaultService.exportBackup(dest);
+        QMetaObject::invokeMethod(this, [this, dest, result]() {
+            m_vaultBusy = false;
+            if (result.ok()) {
+                // Also publish to the shared Download folder so the
+                // file is visible to file managers and USB transfer.
+                publishToPublicDownloads(QStringLiteral("moodboost-backup.jwe"), dest);
+                setVaultStatus(QStringLiteral("Encrypted backup saved to Downloads/moodboost-backup.jwe. Keep it safe, it opens with your vault passphrase."));
+            } else {
+                setVaultStatus(result.errorMessage.isEmpty()
+                                   ? QStringLiteral("Export failed.")
+                                   : result.errorMessage);
+            }
+        }, Qt::QueuedConnection);
+    }).detach();
+    return true;
 }
 
 bool AppController::importVaultBackup(const QString &backupPassphrase) {
@@ -1701,23 +2158,24 @@ bool AppController::importVaultBackup(const QString &backupPassphrase) {
         return false;
     }
     QString src = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)
-                  + QStringLiteral("/moodboost-backup.mbbackup");
+                  + QStringLiteral("/moodboost-backup.jwe");
     // Prefer a copy already in the shared Download folder (e.g. copied
     // from a PC over USB); fall back to the app-folder copy.
     const QString staged = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)
-                           + QStringLiteral("/moodboost-backup-import.mbbackup");
-    if (copyFromPublicDownloads(QStringLiteral("moodboost-backup.mbbackup"), staged)) {
+                           + QStringLiteral("/moodboost-backup-import.jwe");
+    QDir().mkpath(QFileInfo(staged).absolutePath());
+    if (copyFromPublicDownloads(QStringLiteral("moodboost-backup.jwe"), staged)) {
         src = staged;
     }
     if (!QFileInfo::exists(src)) {
         // No fixed-path copy visible to the app (scoped storage hides
         // files owned by other apps): fall back to the system file
-        // picker, like desktop, so any .mbbackup can be chosen.
+        // picker, like desktop, so any .jwe backup can be chosen.
         if (launchBackupPicker(backupPassphrase)) {
-            setVaultStatus(QStringLiteral("Choose your .mbbackup file…"));
+            setVaultStatus(QStringLiteral("Choose your .jwe backup file…"));
             return true;
         }
-        setVaultStatus(QStringLiteral("No moodboost-backup.mbbackup found in Downloads. Copy a backup there first."));
+        setVaultStatus(QStringLiteral("No moodboost-backup.jwe found in Downloads. Copy a backup there first."));
         return false;
     }
     startVaultImport(src, backupPassphrase);
@@ -1725,52 +2183,45 @@ bool AppController::importVaultBackup(const QString &backupPassphrase) {
 }
 
 void AppController::startVaultImport(const QString &src, const QString &backupPassphrase) {
+    // Desktop semantics: the backup is verified and decrypted first;
+    // on success it replaces the vault and the backup passphrase
+    // becomes the active vault passphrase. While unlocked this is
+    // importBackup(); while locked, importBackupToVaultFile()
+    // restores to the default vault path and unlocks.
     m_vaultBusy = true;
     setVaultStatus(QStringLiteral("Verifying encrypted backup…"));
-    if (m_vaultUnlocked) {
-        std::thread([this, src, backupPassphrase]() {
-            QString tmpRekeyed;
-            QString err;
-            const bool ok = m_vault.prepareImportRekeyed(src, backupPassphrase, tmpRekeyed, &err);
-            QMetaObject::invokeMethod(this, [this, tmpRekeyed, ok, err]() {
-                m_vaultBusy = false;
-                if (!ok) {
-                    setVaultStatus(err);
-                    return;
-                }
-                QString applyErr;
-                if (!m_vault.applyImportedDb(m_db, tmpRekeyed, &applyErr)) {
-                    setVaultStatus(applyErr);
-                    return;
-                }
-                m_displayName = m_db.setting(QStringLiteral("display_name"));
-                reload();
-                setVaultStatus(QStringLiteral("Encrypted backup imported."));
-            }, Qt::QueuedConnection);
-        }).detach();
-    } else {
-        std::thread([this, src, backupPassphrase]() {
-            QByteArray key;
-            QString err;
-            const bool ok = m_vault.importBackupToVaultFile(m_db, src, backupPassphrase, key, &err);
-            QMetaObject::invokeMethod(this, [this, key, ok, err]() mutable {
-                m_vaultBusy = false;
-                if (!ok) {
-                    key.fill('\0');
-                    setVaultStatus(err);
-                    return;
-                }
-                onVaultOpen();
-                key.fill('\0');
-                if (m_vaultUnlocked) {
-                    setVaultStatus(QStringLiteral("Vault restored and unlocked."));
-                }
-            }, Qt::QueuedConnection);
-        }).detach();
-    }
+    const bool wasUnlocked = m_vaultUnlocked;
+    const QString destVault = m_vaultService.vaultFilePath();
+    std::thread([this, src, backupPassphrase, wasUnlocked, destVault]() mutable {
+        moodboost::SecureByteBuffer pass = securePassphrase(backupPassphrase);
+        const moodboost::VaultResult result = wasUnlocked
+            ? m_vaultService.importBackup(src, pass)
+            : m_vaultService.importBackupToVaultFile(src, pass, destVault);
+        moodboost::scrubMemory(pass.data(), pass.size());
+        pass.clear();
+        QMetaObject::invokeMethod(this, [this, result, wasUnlocked]() {
+            m_vaultBusy = false;
+            if (!result.ok()) {
+                setVaultStatus(result.errorMessage.isEmpty()
+                                   ? QStringLiteral("Import failed.")
+                                   : result.errorMessage);
+                return;
+            }
+            onVaultOpen();
+            if (m_vaultUnlocked) {
+                setVaultStatus(wasUnlocked
+                                   ? QStringLiteral("Encrypted backup imported. It now opens with the backup passphrase.")
+                                   : QStringLiteral("Vault restored and unlocked."));
+            }
+        }, Qt::QueuedConnection);
+    }).detach();
 }
 
 bool AppController::launchBackupPicker(const QString &passphrase) {
+#ifndef Q_OS_ANDROID
+    Q_UNUSED(passphrase);
+    return false; // no SAF picker on host; fixed-path import only
+#else
     m_pendingImportPassphrase = passphrase;
     QJniObject action = QJniObject::fromString(
         QStringLiteral("android.intent.action.OPEN_DOCUMENT"));
@@ -1794,8 +2245,10 @@ bool AppController::launchBackupPicker(const QString &passphrase) {
             onBackupPicked(resultCode, data);
         });
     return true;
+#endif
 }
 
+#ifdef Q_OS_ANDROID
 void AppController::onBackupPicked(int resultCode, const QJniObject &data) {
     m_backupPickerActive = false;
     emit dataChanged();
@@ -1819,7 +2272,7 @@ void AppController::onBackupPicked(int resultCode, const QJniObject &data) {
         return;
     }
     const QString staged = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)
-                           + QStringLiteral("/moodboost-backup-picked.mbbackup");
+                           + QStringLiteral("/moodboost-backup-picked.jwe");
     QFile out(staged);
     if (!out.open(QIODevice::WriteOnly)) {
         stream.callMethod<void>("close", "()V");
@@ -1855,52 +2308,88 @@ void AppController::onBackupPicked(int resultCode, const QJniObject &data) {
     }
     startVaultImport(staged, passphrase);
 }
+#endif // Q_OS_ANDROID
 
 bool AppController::openExistingFromDownloads() {
     if (m_vaultUnlocked) {
         setVaultStatus(QStringLiteral("A vault is already open."));
         return false;
     }
+    if (m_vaultService.vaultExists()) {
+        setVaultStatus(QStringLiteral("A vault already exists on this device. Enter your passphrase to unlock it, or import a backup to replace it."));
+        return false;
+    }
+    // Single-file vault: look for moodboost.jwe (or an exported
+    // moodboost-backup.jwe) in the shared Download folder first,
+    // then the app-specific Download folder.
     const QString downloads = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-    const QString srcDb = downloads + QStringLiteral("/moodboost.db");
-    const QString srcMeta = downloads + QStringLiteral("/vault.meta");
-    if (!QFileInfo::exists(srcDb) || !QFileInfo::exists(srcMeta)) {
-        setVaultStatus(QStringLiteral("No moodboost.db and vault.meta pair found in Downloads. Copy both files there first (keep them together)."));
+    QDir().mkpath(downloads);
+    QString src;
+    for (const QString &name :
+         {QStringLiteral("moodboost.jwe"), QStringLiteral("moodboost-backup.jwe")}) {
+        const QString staged = downloads + QStringLiteral("/moodboost-open-") + name;
+        if (copyFromPublicDownloads(name, staged)) {
+            src = staged;
+            break;
+        }
+        const QString local = downloads + QLatin1Char('/') + name;
+        if (QFileInfo::exists(local)) {
+            src = local;
+            break;
+        }
+    }
+    if (src.isEmpty()) {
+        setVaultStatus(QStringLiteral("No moodboost.jwe vault found in Downloads. Copy your .jwe vault file there first."));
         return false;
     }
-    QDir().mkpath(m_vault.dataDirectory());
-    QFile::remove(m_vault.databasePath());
-    QFile::remove(m_vault.metaPath());
-    if (!QFile::copy(srcDb, m_vault.databasePath()) || !QFile::copy(srcMeta, m_vault.metaPath())) {
-        setVaultStatus(QStringLiteral("Could not copy the vault files into the app. Please try again."));
+    QDir().mkpath(m_vaultService.dataDirectory());
+    const QString dest = m_vaultService.vaultFilePath();
+    QFile::remove(dest);
+    if (!QFile::copy(src, dest)) {
+        setVaultStatus(QStringLiteral("Could not copy the vault file into the app. Please try again."));
         return false;
     }
-    m_legacyPending = false;
-    m_vault.removeStaleSidecars();
-    setVaultStatus(QStringLiteral("Vault files copied. Enter your passphrase to unlock."));
+    m_vaultService.resetToDefaultVault();
+    applyUiPrefs();
+    m_vaultService.recordRecentVault(dest);
+    setVaultStatus(QStringLiteral("Vault copied. Enter your passphrase to unlock."));
     emit dataChanged();
     return true;
 }
 
 void AppController::setDarkMode(bool dark) {
+    // Existing QML switch. Under themeMode "system" this is a
+    // session-only override: the stored "system" preference (shared
+    // with desktop) is NOT overwritten by toggling. Under an explicit
+    // light/dark mode it updates that mode, as before. Use
+    // setThemeMode() to change the stored mode itself.
     m_darkMode = dark;
-    Vault::UiPrefs prefs = m_vault.readUiPrefs();
-    prefs.theme = dark ? QStringLiteral("dark") : QStringLiteral("light");
-    if (m_vault.vaultExists()) {
-        (void)m_vault.saveUiPrefs(prefs, nullptr);
-    }
-    if (ensureDb()) {
-        m_db.setSetting(QStringLiteral("ui_dark"), dark ? QStringLiteral("1") : QStringLiteral("0"));
+    if (m_themeMode == QLatin1String("system")) {
+        m_darkOverrideSet = true;
+        m_darkOverride = dark;
+    } else {
+        m_themeMode = dark ? QStringLiteral("dark") : QStringLiteral("light");
+        moodboost::VaultUiPrefs prefs;
+        prefs.theme = m_themeMode;
+        prefs.language = m_languageCode;
+        prefs.textScale = m_textScale;
+        // Persists only while unlocked (desktop updateUiPrefs rule);
+        // the in-memory value still applies for this session.
+        (void)m_vaultService.updateUiPrefs(prefs, nullptr);
     }
     emit dataChanged();
 }
 
 void AppController::wipeAll() {
-    if (m_vaultUnlocked && m_db.isOpen()) {
-        m_db.clearAllData();
+    // No reminder may outlive the wiped vault/settings.
+    cancelReminderAlarmAndNotification();
+    if (m_torChat) {
+        m_torChat->clearForLock();
+        m_torChat->setSettingsAccessors({}, {});
     }
-    m_torChat->disconnectChat();
-    m_ai->cancelGeneration();
+    if (m_ai) {
+        m_ai->cancelGeneration();
+    }
     m_safety.resetTurnWindow();
     m_pendingReflectionId = 0;
     m_pendingMoodReflectionId = 0;
@@ -1908,41 +2397,956 @@ void AppController::wipeAll() {
     m_moodReflectionPreview.clear();
     m_moodReflectionCrisis = false;
     m_moodReflectionBusy = false;
+    m_pendingImportPassphrase.clear();
     if (m_vaultUnlocked) {
-        m_db.close();
-        m_vault.lock();
+        m_vaultService.lockVault();
         m_vaultUnlocked = false;
     }
-    m_dbOk = false;
-    QFile::remove(m_vault.databasePath());
-    QFile::remove(m_vault.databasePath() + QStringLiteral("-wal"));
-    QFile::remove(m_vault.databasePath() + QStringLiteral("-shm"));
-    QFile::remove(m_vault.databasePath() + QStringLiteral("-journal"));
-    QFile::remove(m_vault.metaPath());
-    QFile::remove(QDir(m_vault.dataDirectory()).filePath(QStringLiteral("recent_vaults.json")));
-    m_legacyPending = false;
-    m_legacyPlainPath.clear();
+    m_storeOk = false;
+    // Best-effort random overwrite + removal of the vault file, any
+    // leftover temp/backup sidecars, and the recent-vaults list
+    // (desktop secure-wipe file handling).
+    const QString vaultPath = m_vaultService.vaultFilePath();
+    overwriteAndRemove(vaultPath);
+    overwriteAndRemove(vaultPath + QStringLiteral(".tmp"));
+    overwriteAndRemove(vaultPath + QStringLiteral(".bak"));
+    overwriteAndRemove(QDir(m_vaultService.dataDirectory())
+                           .filePath(QStringLiteral("recent_vaults.json")));
+    m_vaultService.resetToDefaultVault();
     m_displayName.clear();
     m_darkMode = false;
+    m_themeMode = QStringLiteral("system");
+    m_darkOverrideSet = false;
     m_crisisAlert = false;
     m_libraryItems.clear();
+    m_libraryFavorites.clear();
+    m_libraryHistory.clear();
+    m_libraryCache.clear();
+    m_feedbackEntries.clear();
+    m_chatMessages.clear();
+    m_reminderDue = false;
+    m_reminderMessage.clear();
+    m_bestScoreCache.clear();
+    m_parityStale = true;
     m_dailyAffirmation = deterministicAffirmation();
     setVaultStatus(QString());
     reload();
 }
 
+// ---- Desktop parity: library / feedback / reminders / settings -----------
+
+bool AppController::aiExplicitlyDisabled() const {
+    if (!m_vaultUnlocked || !m_vaultService.isUnlocked()) {
+        return false;
+    }
+#ifdef Q_OS_ANDROID
+    // Android's frozen QML has no ai_enabled toggle (desktop exposes one
+    // on ProfilePage), so an absent desktop key must not leave the
+    // Companion page silently dead. Default to enabled; an explicit
+    // false in a vault synced from desktop is still honored.
+    return !m_settingsRepo.getBool(QStringLiteral("ai_enabled"), true);
+#else
+    // Desktop parity: absent ai_enabled means disabled
+    // (SettingsRepository::aiEnabled default false).
+    return !m_settingsRepo.aiEnabled();
+#endif
+}
+
+bool AppController::appendChat(const QString &role, const QString &content, qint64 atMs) {
+    // Session-only, desktop CompanionBridge parity: never persisted.
+    appendChatInMemory(role, content, atMs);
+    return true;
+}
+
+void AppController::appendChatInMemory(const QString &role, const QString &content, qint64 atMs) {
+    m_chatMessages.append(QVariantMap{
+        {QStringLiteral("id"), qint64(0)},
+        {QStringLiteral("role"), role},
+        {QStringLiteral("content"), content},
+        {QStringLiteral("createdAt"), atMs},
+    });
+}
+
+bool AppController::systemDark() const {
+    QGuiApplication *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance());
+    return app && app->styleHints()
+           && app->styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+}
+
+void AppController::applyLanguage(const QString &code) {
+    // Desktop MainBridge::applyLanguage, same candidate paths. Note:
+    // current Android QML uses hardcoded strings (no qsTr), so the
+    // translator affects C++ tr() strings today; QML localization is
+    // a UI-surface gap documented in NOTES.md. No .qm files ship in
+    // the Android tree yet (desktop translations/ has bn/es .ts).
+    QCoreApplication *coreApp = QCoreApplication::instance();
+    if (!coreApp) {
+        return;
+    }
+    if (m_translatorInstalled) {
+        coreApp->removeTranslator(&m_translator);
+        m_translatorInstalled = false;
+    }
+    if (code.isEmpty() || code == QLatin1String("en")) {
+        return;
+    }
+    const QString qmName = QStringLiteral("moodboost_%1.qm").arg(code);
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        QStringLiteral(":/i18n/%1").arg(qmName),
+        QDir(appDir).filePath(QStringLiteral("translations/%1").arg(qmName)),
+        QDir(appDir).filePath(qmName),
+    };
+    for (const QString &path : candidates) {
+        if (m_translator.load(path)) {
+            coreApp->installTranslator(&m_translator);
+            m_translatorInstalled = true;
+            break;
+        }
+    }
+}
+
+void AppController::applyTextScale() {
+    // Scales the application font (Material controls without an
+    // explicit size inherit it). QML texts with hardcoded
+    // font.pixelSize do not follow until they bind app.fontScale /
+    // app.textScale; see NOTES.md UI-surface gaps.
+    QGuiApplication *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance());
+    if (!app || m_baseFontPointSize <= 0) {
+        return;
+    }
+    QFont font = app->font();
+    font.setPointSizeF(m_baseFontPointSize * m_textScale / 100.0);
+    app->setFont(font);
+}
+
+void AppController::applyUiPrefs() {
+    const moodboost::VaultUiPrefs prefs = m_vaultService.readUiPrefs();
+    const QString mode = prefs.theme.trimmed().toLower();
+    m_themeMode = (mode == QLatin1String("light") || mode == QLatin1String("dark")
+                   || mode == QLatin1String("system"))
+                      ? mode
+                      : QStringLiteral("system");
+    m_darkMode = m_darkOverrideSet ? m_darkOverride
+                 : m_themeMode == QLatin1String("dark") ? true
+                 : m_themeMode == QLatin1String("light") ? false
+                                                          : systemDark();
+    const QString language = prefs.language.trimmed().toLower();
+    const QString nextLanguage = language.isEmpty() ? QStringLiteral("en") : language;
+    if (nextLanguage != m_languageCode) {
+        m_languageCode = nextLanguage;
+        applyLanguage(m_languageCode);
+    }
+    m_textScale = std::clamp(prefs.textScale, 85, 150);
+    applyTextScale();
+}
+
+void AppController::refreshParityState() {
+    if (!m_vaultUnlocked || !m_vaultService.isUnlocked()) {
+        return;
+    }
+    // Shared desktop keys, desktop defaults (SettingsRepository).
+    // Unknown/platform keys are never touched here, so desktop-only
+    // keys round-trip unclobbered.
+    m_reduceMotion = m_settingsRepo.getBool(QStringLiteral("reduce_motion"), false);
+    m_autoLockMinutes = m_settingsRepo.autoLockMinutes();
+    m_helplineCountry = m_settingsRepo.helplineCountry();
+#ifdef Q_OS_ANDROID
+    // No toggle in the frozen QML: absent key defaults to enabled (see
+    // aiExplicitlyDisabled); explicit false still disables.
+    m_aiEnabled = m_settingsRepo.getBool(QStringLiteral("ai_enabled"), true);
+#else
+    m_aiEnabled = m_settingsRepo.aiEnabled(); // desktop default false
+#endif
+    m_onlineContentEnabled = m_settingsRepo.onlineContentEnabled();
+    m_torChatEnabled = m_settingsRepo.torChatEnabled();
+    m_firstRunCompleted = m_settingsRepo.firstRunCompleted();
+    m_notificationsEnabled = m_settingsRepo.notificationsEnabled();
+    m_reminderEnabled = m_settingsRepo.dailyReminderEnabled();
+    m_reminderTime = m_settingsRepo.reminderTime();
+    m_notificationPermissionRequested =
+        m_notificationPermissionRequested
+        || m_settingsRepo.getBool(QStringLiteral("notification_permission_requested"), false);
+
+    m_contentRepo.purgeExpired(QDateTime::currentMSecsSinceEpoch());
+    m_libraryFavorites = fetchLibraryCacheList(true);
+    m_libraryCache = fetchLibraryCacheList(false);
+    m_libraryHistory = fetchLibraryHistoryList();
+    m_feedbackEntries.clear();
+    for (const moodboost::FeedbackEntry &entry : m_feedbackRepo.fetchAll()) {
+        m_feedbackEntries.append(feedbackToMap(entry));
+    }
+
+    // Unlock/refresh is a re-arm point: it closes the gap after a
+    // reboot, force-stop, or app update cleared the alarm (no
+    // plaintext schedule mirror exists for a boot receiver).
+    refreshNotificationPermissionState();
+    syncReminderAlarm();
+}
+
+// Library -----------------------------------------------------------------
+
+QVariantList AppController::fetchLibraryCacheList(bool favoritesOnly) const {
+    QVariantList out;
+    for (const moodboost::CachedContentItem &item : m_contentRepo.fetchAllCached(favoritesOnly)) {
+        out.append(cachedToMap(item));
+    }
+    return out;
+}
+
+QVariantList AppController::fetchLibraryHistoryList() const {
+    // Most recent view per item, joined with cached metadata when the
+    // cache row still exists (desktop history stores refs only in the
+    // contentHistory collection; ContentRepository has no history
+    // fetch, so read the collection through VaultStore).
+    QMap<QString, qint64> latestByRef;
+    for (const QJsonValue &value : m_vaultService.store().array(QStringLiteral("contentHistory"))) {
+        const QJsonObject obj = value.toObject();
+        if (obj.value(QStringLiteral("source")).toString() != QLatin1String("ia")) {
+            continue;
+        }
+        const QString ref = obj.value(QStringLiteral("contentRef")).toString();
+        const qint64 viewedAt = obj.value(QStringLiteral("viewedAt")).toInteger(0);
+        if (!ref.isEmpty() && viewedAt > latestByRef.value(ref, 0)) {
+            latestByRef.insert(ref, viewedAt);
+        }
+    }
+    QVector<QPair<qint64, QString>> sorted;
+    sorted.reserve(latestByRef.size());
+    for (auto it = latestByRef.constBegin(); it != latestByRef.constEnd(); ++it) {
+        sorted.append({it.value(), it.key()});
+    }
+    std::sort(sorted.begin(), sorted.end(),
+              [](const QPair<qint64, QString> &a, const QPair<qint64, QString> &b) {
+                  return a.first > b.first;
+              });
+    QVariantList out;
+    for (const auto &pair : sorted) {
+        if (out.size() >= 100) {
+            break;
+        }
+        const QString &identifier = pair.second;
+        const std::optional<moodboost::CachedContentItem> cached =
+            m_contentRepo.findCached(identifier);
+        QString url = cached.has_value() ? cached->mediaUrl : QString();
+        if (url.isEmpty()) {
+            url = QStringLiteral("https://archive.org/details/%1").arg(identifier);
+        }
+        out.append(QVariantMap{
+            {QStringLiteral("id"), identifier},
+            {QStringLiteral("identifier"), identifier},
+            {QStringLiteral("viewedAt"), pair.first},
+            {QStringLiteral("title"), cached.has_value() ? cached->title : QString()},
+            {QStringLiteral("description"),
+             cached.has_value() ? cached->description : QString()},
+            {QStringLiteral("mediaType"),
+             cached.has_value() ? cached->mediaType : QString()},
+            {QStringLiteral("url"), url},
+            {QStringLiteral("mediaUrl"),
+             cached.has_value() ? cached->mediaUrl : QString()},
+            {QStringLiteral("isFavorite"),
+             cached.has_value() && cached->isFavorite},
+            {QStringLiteral("thumbnail"),
+             QStringLiteral("https://archive.org/services/img/%1").arg(identifier)},
+        });
+    }
+    return out;
+}
+
+bool AppController::setLibraryFavorite(const QString &identifier, bool favorite) {
+    if (!ensureUnlocked() || identifier.trimmed().isEmpty()) {
+        return false;
+    }
+    const QString id = identifier.trimmed();
+    bool ok = false;
+    if (favorite) {
+        // Preserve known metadata: an item favorited from History (or
+        // Favorites/cache) may no longer be in the current result list,
+        // and its cache row may already have expired and been purged.
+        // Upserting the known item as a favorite recreates/retains the
+        // row with no expiry; the stub upsert below is the fallback
+        // guarantee when no metadata is known anywhere.
+        for (const QVariantList *list :
+             {&m_libraryItems, &m_libraryHistory, &m_libraryFavorites,
+              &m_libraryCache}) {
+            for (const QVariant &v : *list) {
+                QVariantMap item = v.toMap();
+                if (item.value(QStringLiteral("identifier"),
+                               item.value(QStringLiteral("id"))).toString() != id) {
+                    continue;
+                }
+                item.insert(QStringLiteral("identifier"), id);
+                if (item.value(QStringLiteral("title")).toString().trimmed().isEmpty()) {
+                    item.insert(QStringLiteral("title"), id);
+                }
+                item.insert(QStringLiteral("isFavorite"), true);
+                ok = m_contentRepo.upsertCachedContent(cachedFromMap(item));
+                break;
+            }
+            if (ok) {
+                break;
+            }
+        }
+    }
+    if (!ok) {
+        ok = m_contentRepo.setFavorite(id, favorite);
+        if (!ok && favorite) {
+            // Cache row already expired/was purged (e.g. favoriting
+            // from History): retain a favorite stub so the star
+            // sticks and can never expire, until a search refresh
+            // upserts real metadata over it.
+            moodboost::CachedContentItem stub;
+            stub.identifier = id;
+            stub.title = id;
+            stub.mediaType = QStringLiteral("audio");
+            stub.isFavorite = true;
+            ok = m_contentRepo.upsertCachedContent(stub);
+        }
+    }
+    if (ok) {
+        m_libraryFavorites = fetchLibraryCacheList(true);
+        m_libraryCache = fetchLibraryCacheList(false);
+        m_libraryHistory = fetchLibraryHistoryList();
+        for (QVariant &v : m_libraryItems) {
+            QVariantMap item = v.toMap();
+            if (item.value(QStringLiteral("identifier"),
+                           item.value(QStringLiteral("id"))).toString() == id) {
+                item.insert(QStringLiteral("isFavorite"), favorite);
+                v = item;
+            }
+        }
+        emit dataChanged();
+    }
+    return ok;
+}
+
+bool AppController::toggleLibraryFavorite(const QString &identifier) {
+    return setLibraryFavorite(identifier, !isLibraryFavorite(identifier));
+}
+
+bool AppController::isLibraryFavorite(const QString &identifier) {
+    return ensureUnlocked() && m_contentRepo.isFavorite(identifier.trimmed());
+}
+
+bool AppController::recordLibraryView(const QString &identifier) {
+    if (!ensureUnlocked() || identifier.trimmed().isEmpty()) {
+        return false;
+    }
+    const QString id = identifier.trimmed();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    // One open, one record: the library UI records the view and then
+    // opens the archive.org URL, whose handler records it again.
+    // Coalesce a repeat record of the same item within a few seconds;
+    // a genuinely later re-open records a new view (desktop
+    // ContentRepository::recordView appends unconditionally).
+    constexpr qint64 kCoalesceWindowMs = 5000;
+    for (const QJsonValue &value : m_vaultService.store().array(QStringLiteral("contentHistory"))) {
+        const QJsonObject obj = value.toObject();
+        if (obj.value(QStringLiteral("source")).toString() == QLatin1String("ia")
+            && obj.value(QStringLiteral("contentRef")).toString() == id
+            && qAbs(obj.value(QStringLiteral("viewedAt")).toInteger(0) - now)
+                   <= kCoalesceWindowMs) {
+            m_libraryHistory = fetchLibraryHistoryList();
+            emit dataChanged();
+            return true;
+        }
+    }
+    m_contentRepo.recordView(QStringLiteral("ia"), id, now);
+    m_libraryHistory = fetchLibraryHistoryList();
+    emit dataChanged();
+    return true;
+}
+
+void AppController::clearLibraryHistory() {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    // ContentRepository has no history clear; empty the collection
+    // through VaultStore (one change notification, one save).
+    m_vaultService.store().setArray(QStringLiteral("contentHistory"), QJsonArray());
+    m_libraryHistory.clear();
+    emit dataChanged();
+}
+
+void AppController::loadLibraryOffline() {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    m_contentRepo.purgeExpired(QDateTime::currentMSecsSinceEpoch());
+    m_libraryFavorites = fetchLibraryCacheList(true);
+    m_libraryCache = fetchLibraryCacheList(false);
+    m_libraryHistory = fetchLibraryHistoryList();
+    m_libraryItems = m_libraryCache; // favorites first (repository order)
+}
+
+void AppController::refreshLibraryCache() {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    loadLibraryOffline(); // libraryItems becomes the offline cache
+    emit dataChanged();
+}
+
+// Feedback ----------------------------------------------------------------
+
+bool AppController::submitFeedback(const QString &type, int rating, const QString &message) {
+    // Desktop FeedbackBridge::saveFeedback: empty message rejected,
+    // rating clamped 1..5 by the repository, stored verbatim.
+    if (!ensureUnlocked() || message.trimmed().isEmpty()) {
+        return false;
+    }
+    moodboost::FeedbackEntry entry;
+    entry.type = type.trimmed().isEmpty() ? QStringLiteral("General") : type.trimmed();
+    entry.rating = rating;
+    entry.message = message.trimmed();
+    entry.createdAt = QDateTime::currentMSecsSinceEpoch();
+    if (m_feedbackRepo.insert(entry) <= 0) {
+        return false;
+    }
+    m_feedbackEntries.clear();
+    for (const moodboost::FeedbackEntry &stored : m_feedbackRepo.fetchAll()) {
+        m_feedbackEntries.append(feedbackToMap(stored));
+    }
+    emit dataChanged();
+    return true;
+}
+
+bool AppController::deleteFeedback(qint64 id) {
+    if (!ensureUnlocked() || !m_feedbackRepo.remove(id)) {
+        return false;
+    }
+    m_feedbackEntries.clear();
+    for (const moodboost::FeedbackEntry &stored : m_feedbackRepo.fetchAll()) {
+        m_feedbackEntries.append(feedbackToMap(stored));
+    }
+    emit dataChanged();
+    return true;
+}
+
+QString AppController::feedbackPlainText() {
+    if (!ensureUnlocked()) {
+        return {};
+    }
+    return m_feedbackRepo.formatAsPlainText();
+}
+
+bool AppController::exportFeedbackPlainText() {
+#ifndef Q_OS_ANDROID
+    // Host build: no MediaStore Downloads to publish to, and the
+    // desktop app owns its own feedback export. Report failure
+    // rather than silently writing plaintext somewhere unexpected.
+    return false;
+#else
+    if (!ensureUnlocked()) {
+        return false;
+    }
+    // Plaintext by design, mirroring the desktop feedback export:
+    // the QML caller warning-gates this, there is no passphrase.
+    // Content is never logged.
+    const QByteArray text = feedbackPlainText().toUtf8();
+    const QString staging = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)
+                            + QStringLiteral("/moodboost-feedback.txt");
+    QDir().mkpath(QFileInfo(staging).absolutePath());
+    {
+        QFile out(staging);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            return false;
+        }
+        out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        if (out.write(text) != text.size()) {
+            out.close();
+            QFile::remove(staging);
+            return false;
+        }
+        out.close();
+    }
+    const bool ok = publishToPublicDownloads(QStringLiteral("moodboost-feedback.txt"),
+                                             staging, QStringLiteral("text/plain"));
+    // The staging copy is plaintext in the app folder: never leave
+    // it behind, whether publishing worked or not.
+    QFile::remove(staging);
+    return ok;
+#endif
+}
+
+// Reminders ---------------------------------------------------------------
+
+void AppController::setReminderEnabled(bool enabled) {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    m_reminderEnabled = enabled;
+    m_settingsRepo.setDailyReminderEnabled(enabled);
+    refreshNotificationPermissionState();
+    syncReminderAlarm();
+    emit dataChanged();
+}
+
+void AppController::setReminderTime(const QString &hhmm) {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    QTime parsed = QTime::fromString(hhmm.trimmed(), QStringLiteral("HH:mm"));
+    if (!parsed.isValid()) {
+        parsed = QTime::fromString(hhmm.trimmed(), QStringLiteral("H:mm"));
+    }
+    if (!parsed.isValid()) {
+        return;
+    }
+    m_reminderTime = parsed.toString(QStringLiteral("HH:mm"));
+    m_settingsRepo.setReminderTime(m_reminderTime);
+    syncReminderAlarm(); // replaces the armed alarm (same PendingIntent)
+    emit dataChanged();
+}
+
+void AppController::setNotificationsEnabled(bool enabled) {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    m_notificationsEnabled = enabled;
+    m_settingsRepo.setNotificationsEnabled(enabled);
+    refreshNotificationPermissionState();
+    syncReminderAlarm();
+    emit dataChanged();
+}
+
+void AppController::checkReminderNow() {
+    checkReminder(QDate::currentDate(), QTime::currentTime());
+}
+
+void AppController::checkReminder(const QDate &today, const QTime &now) {
+    // Desktop ReminderService::checkNow, adapted: fires at most once
+    // per day, exact minute or within a 1-hour late grace window,
+    // generic text only. This in-app poller runs while the process
+    // is alive and the vault is unlocked; background/killed delivery
+    // is the Java receiver's inexact alarm (syncReminderAlarm()).
+    if (!m_vaultUnlocked || !m_reminderEnabled || !m_notificationsEnabled) {
+        return;
+    }
+    if (!today.isValid() || !now.isValid() || m_reminderLastFiredDate == today) {
+        return;
+    }
+    QTime target = QTime::fromString(m_reminderTime.trimmed(), QStringLiteral("HH:mm"));
+    if (!target.isValid()) {
+        target = QTime::fromString(m_reminderTime.trimmed(), QStringLiteral("H:mm"));
+    }
+    if (!target.isValid()) {
+        return;
+    }
+    const bool exactMinute = now.hour() == target.hour() && now.minute() == target.minute();
+    const bool withinGrace = now >= target && target.secsTo(now) <= 3600;
+    if (!exactMinute && !withinGrace) {
+        return;
+    }
+    m_reminderLastFiredDate = today;
+    m_reminderDue = true;
+    m_reminderMessage = tr("Time for your daily check-in.");
+    emit reminderFired(m_reminderMessage);
+    // Also post the shade notification when the user is not actively
+    // looking at the app (the in-app dialog covers the foreground
+    // case). Dedupe with the scheduled alarm: both paths post with
+    // the same fixed notification id in ReminderReceiver, so the
+    // later post replaces the earlier one and the shade never holds
+    // two entries for the same day.
+    if (QGuiApplication::applicationState() != Qt::ApplicationActive) {
+        postReminderNotification(m_reminderMessage);
+    }
+    emit dataChanged();
+}
+
+void AppController::dismissReminder() {
+    m_reminderDue = false;
+    m_reminderMessage.clear();
+#ifdef Q_OS_ANDROID
+    callReminderCancelNotification(); // clear the shade entry too
+#endif
+    emit dataChanged();
+}
+
+void AppController::refreshNotificationPermissionState() {
+#ifdef Q_OS_ANDROID
+    const QString state = computeNotificationPermissionState(m_notificationPermissionRequested);
+#else
+    const QString state = QStringLiteral("unsupported");
+#endif
+    if (state == QLatin1String("granted") && !m_notificationPermissionRequested) {
+        // Granted implies a request happened (or a settings grant):
+        // remember it so a later revoke reads as "denied", not
+        // "notDetermined".
+        m_notificationPermissionRequested = true;
+        if (ensureUnlocked()) {
+            m_settingsRepo.setBool(QStringLiteral("notification_permission_requested"), true);
+        }
+    }
+    if (state == m_notificationPermissionState) {
+        return;
+    }
+    m_notificationPermissionState = state;
+    syncReminderAlarm(); // grant arms, revoke/disabled cancels (if unlocked)
+    emit dataChanged();
+}
+
+void AppController::settleNotificationPermissionRequest() {
+    if (!m_notificationPermissionRequestPending) {
+        return;
+    }
+    m_notificationPermissionRequestPending = false;
+    m_notificationPermissionPollTimer.stop();
+    if (!m_notificationPermissionRequested) {
+        m_notificationPermissionRequested = true;
+        if (ensureUnlocked()) {
+            m_settingsRepo.setBool(QStringLiteral("notification_permission_requested"), true);
+        }
+    }
+}
+
+void AppController::requestNotificationPermission() {
+#ifdef Q_OS_ANDROID
+    refreshNotificationPermissionState();
+    if (m_notificationPermissionState == QLatin1String("granted")) {
+        syncReminderAlarm();
+        return;
+    }
+    if (QNativeInterface::QAndroidApplication::sdkVersion() < 33) {
+        return; // no runtime permission below Android 13
+    }
+    if (!QNativeInterface::QAndroidApplication::isActivityContext()) {
+        return; // only an Activity can show the permission dialog
+    }
+    m_notificationPermissionRequestPending = true;
+    m_notificationPermissionPollTicks = 0;
+    m_notificationPermissionPollTimer.start();
+    // Activity.requestPermissions must run on the Android main
+    // thread. The result is observed via applicationStateChanged +
+    // the poll timer (see constructor), not an activity-result
+    // callback, which QtActivity reserves for Qt's own requests.
+    (void)QNativeInterface::QAndroidApplication::runOnAndroidMainThread([]() -> QVariant {
+        const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+        if (ctx.isValid() && QNativeInterface::QAndroidApplication::isActivityContext()) {
+            QJniEnvironment env;
+            jobjectArray permissions = makeStringArray(
+                env, {QString::fromLatin1(kPostNotificationsPermission)});
+            ctx.callMethod<void>("requestPermissions", "([Ljava/lang/String;I)V",
+                                 permissions, 4243);
+            env->DeleteLocalRef(permissions);
+        }
+        return QVariant();
+    });
+#endif
+}
+
+void AppController::syncReminderAlarm() {
+#ifdef Q_OS_ANDROID
+    if (!m_vaultUnlocked) {
+        // Settings live in the encrypted vault and are unknown while
+        // locked; an already-armed alarm must survive lock,
+        // backgrounding, and process kill untouched.
+        return;
+    }
+    if (m_reminderEnabled && m_notificationsEnabled
+        && m_notificationPermissionState == QLatin1String("granted")) {
+        QTime target = QTime::fromString(m_reminderTime.trimmed(), QStringLiteral("HH:mm"));
+        if (!target.isValid()) {
+            target = QTime::fromString(m_reminderTime.trimmed(), QStringLiteral("H:mm"));
+        }
+        if (target.isValid()) {
+            // Generic text only, never journal content. Strings are
+            // captured now (current language) and carried in the
+            // alarm extras; a language change re-arms on next unlock.
+            callReminderSchedule(target.hour(), target.minute(),
+                                 QStringLiteral("Moodboost"),
+                                 tr("Time for your daily check-in."),
+                                 tr("Daily reminder"));
+            return;
+        }
+    }
+    callReminderCancel();
+#endif
+}
+
+void AppController::cancelReminderAlarmAndNotification() {
+#ifdef Q_OS_ANDROID
+    callReminderCancel();
+#endif
+}
+
+void AppController::postReminderNotification(const QString &message) {
+#ifdef Q_OS_ANDROID
+    if (!m_notificationsEnabled
+        || m_notificationPermissionState != QLatin1String("granted")) {
+        return;
+    }
+    callReminderShowNotification(QStringLiteral("Moodboost"), message,
+                                 tr("Daily reminder"));
+#else
+    Q_UNUSED(message);
+#endif
+}
+
+// Settings ----------------------------------------------------------------
+
+void AppController::setThemeMode(const QString &mode) {
+    const QString normalized = mode.trimmed().toLower();
+    if (normalized != QLatin1String("system") && normalized != QLatin1String("light")
+        && normalized != QLatin1String("dark")) {
+        return;
+    }
+    m_themeMode = normalized;
+    m_darkOverrideSet = false;
+    m_darkMode = m_themeMode == QLatin1String("dark") ? true
+                 : m_themeMode == QLatin1String("light") ? false
+                                                         : systemDark();
+    moodboost::VaultUiPrefs prefs;
+    prefs.theme = m_themeMode;
+    prefs.language = m_languageCode;
+    prefs.textScale = m_textScale;
+    // Persists in the JWE protected header while unlocked; while
+    // locked it applies to this session only (desktop rule: unlock
+    // before changing a locked vault's UI preferences).
+    (void)m_vaultService.updateUiPrefs(prefs, nullptr);
+    emit dataChanged();
+}
+
+void AppController::cycleThemeMode() {
+    // Desktop MainBridge::cycleTheme order.
+    setThemeMode(m_themeMode == QLatin1String("system") ? QStringLiteral("light")
+                 : m_themeMode == QLatin1String("light") ? QStringLiteral("dark")
+                                                         : QStringLiteral("system"));
+}
+
+void AppController::setLanguageCode(const QString &code) {
+    const QString normalized = code.trimmed().toLower();
+    if (normalized.isEmpty()) {
+        return;
+    }
+    m_languageCode = normalized;
+    moodboost::VaultUiPrefs prefs;
+    prefs.theme = m_themeMode;
+    prefs.language = m_languageCode;
+    prefs.textScale = m_textScale;
+    (void)m_vaultService.updateUiPrefs(prefs, nullptr);
+    applyLanguage(m_languageCode);
+    m_dailyAffirmation = deterministicAffirmation();
+    emit dataChanged();
+}
+
+void AppController::setTextScale(int percent) {
+    m_textScale = std::clamp(percent, 85, 150);
+    moodboost::VaultUiPrefs prefs;
+    prefs.theme = m_themeMode;
+    prefs.language = m_languageCode;
+    prefs.textScale = m_textScale;
+    (void)m_vaultService.updateUiPrefs(prefs, nullptr);
+    applyTextScale();
+    emit dataChanged();
+}
+
+void AppController::setReduceMotion(bool reduce) {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    m_reduceMotion = reduce;
+    m_settingsRepo.setBool(QStringLiteral("reduce_motion"), reduce);
+    emit dataChanged();
+}
+
+void AppController::setAutoLockMinutes(int minutes) {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    m_autoLockMinutes = std::clamp(minutes, 1, 60);
+    m_settingsRepo.setAutoLockMinutes(m_autoLockMinutes);
+    armIdleLock();
+    emit dataChanged();
+}
+
+void AppController::armIdleLock() {
+    // Desktop IdleLockService equivalent: lock after autoLockMinutes
+    // without user activity while unlocked. (Main.qml additionally
+    // locks immediately on backgrounding; that stricter Android
+    // behavior is unchanged.)
+    if (!m_vaultUnlocked) {
+        m_idleLockTimer.stop();
+        return;
+    }
+    if (QCoreApplication *app = QCoreApplication::instance()) {
+        app->removeEventFilter(this); // avoid duplicate installs
+        app->installEventFilter(this);
+    }
+    m_idleLockTimer.start(m_autoLockMinutes * 60 * 1000);
+}
+
+bool AppController::eventFilter(QObject *watched, QEvent *event) {
+    if (m_vaultUnlocked) {
+        switch (event->type()) {
+        case QEvent::MouseMove:
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease:
+        case QEvent::Wheel:
+        case QEvent::KeyPress:
+        case QEvent::KeyRelease:
+        case QEvent::TouchBegin:
+        case QEvent::TouchUpdate:
+            m_idleLockTimer.start(m_autoLockMinutes * 60 * 1000);
+            break;
+        default:
+            break;
+        }
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+void AppController::setHelplineCountry(const QString &countryCode) {
+    if (!ensureUnlocked() || countryCode.trimmed().isEmpty()) {
+        return;
+    }
+    // Desktop setHelplineCountryChoice: value + explicit + asked.
+    m_helplineCountry = countryCode.trimmed().toUpper();
+    m_vaultService.store().beginBatch();
+    m_settingsRepo.setHelplineCountryExplicitlyChosen(m_helplineCountry);
+    m_vaultService.store().endBatch();
+    emit dataChanged();
+}
+
+QVariantList AppController::helplinesForCountry(const QString &countryCode) {
+    const QString code = countryCode.trimmed().toUpper();
+    QVariantList out;
+    for (const QVariant &v : m_helplines) {
+        if (v.toMap().value(QStringLiteral("code")).toString() == code) {
+            out.append(v);
+        }
+    }
+    if (out.isEmpty()) {
+        for (const QVariant &v : m_helplines) {
+            if (v.toMap().value(QStringLiteral("code")).toString() == QLatin1String("INTL")) {
+                out.append(v);
+            }
+        }
+    }
+    return out;
+}
+
+void AppController::setAiEnabled(bool enabled) {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    m_aiEnabled = enabled;
+    m_settingsRepo.setAiEnabled(enabled);
+    emit dataChanged();
+}
+
+
+void AppController::setOnlineContentEnabled(bool enabled) {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    m_onlineContentEnabled = enabled;
+    m_settingsRepo.setOnlineContentEnabled(enabled);
+    emit dataChanged();
+}
+
+void AppController::setTorChatEnabled(bool enabled) {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    m_torChatEnabled = enabled;
+    m_settingsRepo.setTorChatEnabled(enabled);
+    emit dataChanged();
+}
+
+void AppController::setFirstRunCompleted(bool completed) {
+    if (!ensureUnlocked()) {
+        return;
+    }
+    m_firstRunCompleted = completed;
+    m_settingsRepo.setFirstRunCompleted(completed);
+    emit dataChanged();
+}
+
+QString AppController::draft(const QString &key) {
+    // Desktop draft_<key> settings entries.
+    return ensureUnlocked() ? m_settingsRepo.getString(QStringLiteral("draft_") + key)
+                            : QString();
+}
+
+void AppController::setDraft(const QString &key, const QString &text) {
+    if (ensureUnlocked() && !key.isEmpty()) {
+        m_settingsRepo.setString(QStringLiteral("draft_") + key, text);
+    }
+}
+
+void AppController::clearDraft(const QString &key) {
+    if (ensureUnlocked() && !key.isEmpty()) {
+        m_settingsRepo.setString(QStringLiteral("draft_") + key, QString());
+    }
+}
+
+QString AppController::settingValue(const QString &key, const QString &fallback) {
+    return ensureUnlocked() ? m_settingsRepo.getString(key, fallback) : fallback;
+}
+
+void AppController::setSettingValue(const QString &key, const QString &value) {
+    if (ensureUnlocked() && !key.isEmpty()) {
+        m_settingsRepo.setString(key, value);
+    }
+}
+
+// Tor settings (desktop SettingsRepository keys/defaults/clamps).
+QString AppController::torSocksHost() {
+    return ensureUnlocked() ? m_settingsRepo.torSocksHost() : QStringLiteral("127.0.0.1");
+}
+void AppController::setTorSocksHost(const QString &host) {
+    if (ensureUnlocked()) {
+        m_settingsRepo.setTorSocksHost(host);
+    }
+}
+int AppController::torSocksPort() {
+    return ensureUnlocked() ? m_settingsRepo.torSocksPort() : 9050;
+}
+void AppController::setTorSocksPort(int port) {
+    if (ensureUnlocked()) {
+        m_settingsRepo.setTorSocksPort(port);
+    }
+}
+QString AppController::torOnionHost() {
+    // Desktop default relay when no override is stored (same host
+    // TorChat defaults to).
+    return ensureUnlocked() ? m_settingsRepo.torOnionHost() : QString();
+}
+void AppController::setTorOnionHost(const QString &host) {
+    if (ensureUnlocked()) {
+        m_settingsRepo.setTorOnionHost(host);
+    }
+}
+int AppController::torOnionPort() {
+    return ensureUnlocked() ? m_settingsRepo.torOnionPort() : 6667;
+}
+void AppController::setTorOnionPort(int port) {
+    if (ensureUnlocked()) {
+        m_settingsRepo.setTorOnionPort(port);
+    }
+}
+bool AppController::torOnionUseTls() {
+    return ensureUnlocked() && m_settingsRepo.torOnionUseTls();
+}
+void AppController::setTorOnionUseTls(bool useTls) {
+    if (ensureUnlocked()) {
+        m_settingsRepo.setTorOnionUseTls(useTls);
+    }
+}
+
 // ---- Misc ----------------------------------------------------------------
 
 QString AppController::debugInfoText() const {
-    // Desktop About > Debug Info tab (MainWindow::onOpenAboutDialog),
-    // adapted to Android values.
-    const Vault::UiPrefs prefs = m_vault.readUiPrefs();
-    const QString cipherVer = Database::sqlCipherVersion();
+    // Desktop About > Debug Info tab, adapted to Android values.
+    const moodboost::VaultUiPrefs prefs = m_vaultService.readUiPrefs();
+    QString cryptoVersion;
+    const bool backendOk = moodboost::JweVault::verifyBackend(&cryptoVersion);
     return QStringLiteral(
                "Moodboost Android %1\n"
                "Qt: %2 (Platform: %3)\n"
                "OS: %4 (%5)\n"
-               "SQLCipher: %6\n"
+               "Vault: JWE PBES2-HS512+A256KW + A256GCM (%6)\n"
                "Theme: %7 (Effective: %8)\n"
                "Text Scale: %9%\n"
                "Language: %10\n")
@@ -1951,7 +3355,8 @@ QString AppController::debugInfoText() const {
              QGuiApplication::platformName(),
              QSysInfo::prettyProductName(),
              QSysInfo::currentCpuArchitecture(),
-             cipherVer.isEmpty() ? QStringLiteral("Unavailable") : cipherVer,
+             backendOk && !cryptoVersion.isEmpty() ? cryptoVersion
+                                                  : QStringLiteral("Unavailable"),
              prefs.theme,
              m_darkMode ? QStringLiteral("dark") : QStringLiteral("light"),
              QString::number(prefs.textScale),
@@ -1976,18 +3381,16 @@ QString normalizedGameId(const QString &game) {
 } // namespace
 
 int AppController::bestScoreFor(const QString &game, const QString &variant) {
-    if (!ensureDb()) {
+    if (!ensureUnlocked()) {
         return 0;
     }
     const QString id = normalizedGameId(game);
-    int best = m_db.gameStat(id, variant).value(QStringLiteral("highScore")).toInt();
-    if (variant.isEmpty()) {
-        // Fall back to pre-vault best_* settings (best_snake, best_game2048).
-        best = std::max(best, m_db.setting(QStringLiteral("best_") + game, QStringLiteral("0")).toInt());
-        if (id != game) {
-            best = std::max(best, m_db.setting(QStringLiteral("best_") + id, QStringLiteral("0")).toInt());
-        }
+    const QString cacheKey = id + QLatin1Char('|') + variant;
+    if (m_bestScoreCache.contains(cacheKey)) {
+        return m_bestScoreCache.value(cacheKey);
     }
+    const int best = m_gameStatsRepo.getOrDefault(id, variant).highScore;
+    m_bestScoreCache.insert(cacheKey, best);
     return best;
 }
 
@@ -1996,14 +3399,16 @@ int AppController::bestScore(const QString &game) {
 }
 
 void AppController::submitScoreFor(const QString &game, int score, const QString &variant) {
-    if (!ensureDb()) {
+    if (!ensureUnlocked()) {
         return;
     }
     const QString id = normalizedGameId(game);
     const int before = bestScoreFor(game, variant);
-    m_db.recordGameScore(id, score, variant);
-    if (variant.isEmpty() && score > before) {
-        m_db.setSetting(QStringLiteral("best_") + game, QString::number(score));
+    if (score > before) {
+        // Only an improved best touches the vault (single upsert;
+        // the debounced encrypted save coalesces bursts).
+        m_gameStatsRepo.recordScore(id, score, variant);
+        m_bestScoreCache.insert(id + QLatin1Char('|') + variant, score);
     }
     if (id == QStringLiteral("snake")) {
         if (score >= 100) {
@@ -2024,26 +3429,24 @@ void AppController::submitScore(const QString &game, int score) {
 }
 
 qint64 AppController::bestTimeMs(const QString &game, const QString &variant) {
-    if (!ensureDb()) {
+    if (!ensureUnlocked()) {
         return 0;
     }
-    const QVariantMap rec = m_db.gameStat(normalizedGameId(game), variant);
-    return rec.value(QStringLiteral("hasBestTime")).toBool()
-               ? rec.value(QStringLiteral("bestTimeMs")).toLongLong()
-               : 0;
+    return m_gameStatsRepo.getOrDefault(normalizedGameId(game), variant)
+        .bestTimeMs.value_or(0);
 }
 
 void AppController::submitTime(const QString &game, qint64 elapsedMs, const QString &variant) {
-    if (!ensureDb() || elapsedMs < 0) {
+    if (!ensureUnlocked() || elapsedMs < 0) {
         return;
     }
-    m_db.recordGameTime(normalizedGameId(game), elapsedMs, variant);
+    m_gameStatsRepo.recordCompletionTime(normalizedGameId(game), elapsedMs, variant);
     ++m_gameStatsRevision;
     emit dataChanged();
 }
 
 QVariantMap AppController::matchRecord(const QString &game, const QString &variant) {
-    if (!ensureDb()) {
+    if (!ensureUnlocked()) {
         return QVariantMap{
             {QStringLiteral("wins"), 0},
             {QStringLiteral("losses"), 0},
@@ -2053,14 +3456,14 @@ QVariantMap AppController::matchRecord(const QString &game, const QString &varia
             {QStringLiteral("hasBestTime"), false},
         };
     }
-    return m_db.gameStat(normalizedGameId(game), variant);
+    return gameStatToMap(m_gameStatsRepo.getOrDefault(normalizedGameId(game), variant));
 }
 
 void AppController::recordOutcome(const QString &game, int outcome, const QString &variant) {
-    if (!ensureDb()) {
+    if (!ensureUnlocked()) {
         return;
     }
-    m_db.recordGameOutcome(normalizedGameId(game), outcome, variant);
+    m_gameStatsRepo.recordMatchOutcome(normalizedGameId(game), outcome, variant);
     ++m_gameStatsRevision;
     emit dataChanged();
 }
@@ -2075,8 +3478,8 @@ bool AppController::unlockAchievement(const QString &achievementId) {
 }
 
 bool AppController::isAchievementUnlocked(const QString &achievementId) {
-    if (!m_vaultUnlocked || !m_db.isOpen()) {
+    if (!m_vaultUnlocked || !m_vaultService.isUnlocked()) {
         return false;
     }
-    return m_db.isAchievementUnlocked(achievementId);
+    return m_achievementRepo.isUnlocked(achievementId);
 }

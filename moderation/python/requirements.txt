@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Stage 1 training and binary export only needs numpy/scipy/scikit-learn.
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.10.0
+# Only needed by prepare_external_datasets.py (XLSX datasets).
+openpyxl==3.1.5
+
+# Optional Stage 2 (train_stage2_indicbert.py) extras; install separately if
+# you enable CHATGUARD_ENABLE_STAGE2:
+# torch==2.16.0
+# transformers
+# onnx
+# onnxruntime

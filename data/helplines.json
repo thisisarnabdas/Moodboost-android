@@ -1,4 +1,5 @@
 {
+  "_source_note": "Verified 2026-12-26 against official sources: BD gov.bd emergency page (999/109/1098 active, 109+1098 24/7 toll-free), Kaan Pete Roi +880 9612-119911 daily 3pm-3am; CA 988 official primary since 2023-11-30 (Canada.ca/PHAC, CRTC, 988.ca), Talk Suicide Canada 1-833-456-4566 still live in 9-8-8 network (CAMH), text 45645 4pm-midnight ET. No numbers invented; other countries not re-verified in this pass.",
   "fallback_url": "https://findahelpline.com/",
   "fallback_label": "Find A Helpline: Global Crisis Directory",
   "countries": [
@@ -29,11 +30,11 @@
       "emergency": "911",
       "services": [
         {
-          "name": "Talk Suicide Canada",
-          "phone": "1-833-456-4566",
-          "sms": "Text 45645",
+          "name": "988 Suicide Crisis Helpline",
+          "phone": "988",
+          "sms": "Call or text 988",
           "hours": "24/7",
-          "url": "https://talksuicide.ca/"
+          "url": "https://988.ca/"
         },
         {
           "name": "Kids Help Phone",
@@ -41,6 +42,13 @@
           "sms": "Text CONNECT to 686868",
           "hours": "24/7",
           "url": "https://kidshelpphone.ca/"
+        },
+        {
+          "name": "Talk Suicide Canada",
+          "phone": "1-833-456-4566",
+          "sms": "Text 45645 (4pm-midnight ET)",
+          "hours": "24/7 by phone",
+          "url": "https://talksuicide.ca/"
         }
       ]
     },
@@ -144,14 +152,14 @@
           "name": "National Helpline for violence against women and children",
           "phone": "109",
           "sms": "",
-          "hours": "Toll-free",
+          "hours": "24/7, toll-free",
           "url": ""
         },
         {
           "name": "Child Helpline",
           "phone": "1098",
           "sms": "",
-          "hours": "24/7",
+          "hours": "24/7, toll-free",
           "url": ""
         }
       ]

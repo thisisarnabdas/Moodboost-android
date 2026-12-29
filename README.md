@@ -15,7 +15,7 @@
 
 **No accounts. No ads. No tracking. Your data stays on your phone.** 🔒
 
-[⬇️ Download the APK](https://github.com/thisisarnabdas/Moodboost-android/releases/latest) · [✨ See what's new](https://github.com/thisisarnabdas/Moodboost-android/releases/tag/v1.1.0) · [🖥️ Desktop Moodboost](https://github.com/thisisarnabdas/MoodBoost)
+[⬇️ Download the APK](https://github.com/thisisarnabdas/Moodboost-android/releases/latest) · [✨ See what's new](https://github.com/thisisarnabdas/Moodboost-android/releases/tag/v1.1.0) · [🖥️ Desktop Moodboost](https://github.com/thisisarnabdas/Moodboost)
 
 </div>
 
@@ -43,7 +43,7 @@ Moodboost is a gentle wellness companion that lives entirely on your phone. Chec
 
 Everything is **private by design**: your journal is encrypted with a master passphrase, there's no account to create, and nothing leaves your phone unless *you* export a backup.
 
-It is the Android sibling of the [desktop Moodboost app](https://github.com/thisisarnabdas/MoodBoost) — same vault format, so your data can travel between phone and computer freely.
+It is the Android sibling of the [desktop Moodboost app](https://github.com/thisisarnabdas/Moodboost) — same vault format, so your data can travel between phone and computer freely.
 
 ---
 
@@ -72,26 +72,28 @@ It is the Android sibling of the [desktop Moodboost app](https://github.com/this
 2. **Install** it (allow "install from unknown sources" for your browser/files app if prompted).
 3. **Create your vault** — pick a display name and a strong master passphrase. That's it. Welcome aboard! 👋
 
-> 💡 Forgot the passphrase? There is no recovery by design — that's what makes it private. Keep an encrypted `.mbbackup` somewhere safe.
+> 💡 Forgot the passphrase? There is no recovery by design — that's what makes it private. Keep an encrypted `moodboost.jwe` backup somewhere safe.
 
 ---
 
 ## 🔐 Your data, your rules
 
-- **Encrypted vault:** SQLCipher (AES-256) with an Argon2id-derived key from your master passphrase — the *same* format as desktop. Auto-locks when the app goes to the background.
-- **Seamless with desktop:** copy the `moodboost.db` + `vault.meta` pair (or use a `.mbbackup` file) between phone and PC, and either app opens it with the same passphrase. Export publishes to your shared **Downloads** folder; import finds it there, in the app folder, or via the system file picker.
+- **Encrypted vault:** one JWE file (`moodboost.jwe`, PBES2-HS512+A256KW key wrapping + A256GCM content encryption, PBKDF2 from your master passphrase) — the *same* format as desktop. Auto-locks when the app goes to the background.
+- **Seamless with desktop:** copy the single `moodboost.jwe` file between phone and PC (backup/export is just a copy of it), and either app opens it with the same passphrase. Export publishes to your shared **Downloads** folder; import finds it there, in the app folder, or via the system file picker.
 - **No accounts, no ads, no analytics.** Network is used only when you ask for it (Library suggestions, AI model download, Tor chat).
 
 ---
 
 ## 🛠️ Build it yourself (for curious humans)
 
-You only need this if you want to tinker. The app is C++17 + QML (Qt 6.8.3, Android ARM64 only), NDK 26.3, JDK 17, Android SDK 35:
+You only need this if you want to tinker. The app is C++23 + QML (Qt 6.12.0, Android ARM64 only), NDK r30, JDK 21, Android SDK 37 (minSdk 28 / targetSdk 37):
 
-```powershell
-# Windows (portable toolchains under your user profile)
-.\build-apk.ps1
+```sh
+# xonsh-native build/sign (same pins; portable toolchains under your user profile)
+xonsh build-apk.xsh
 ```
+
+PowerShell users can still run `.\build-apk.ps1` (same steps).
 
 GitHub Actions builds it too — push to `main` and watch the [Build APK workflow](https://github.com/thisisarnabdas/Moodboost-android/actions) produce a signed release APK automatically. ⚙️
 
@@ -100,7 +102,7 @@ GitHub Actions builds it too — push to `main` and watch the [Build APK workflo
 ## 🤝 Credits
 
 - **Creator & Lead Developer:** Arnab Das
-- Built with open-source projects we love: Qt 6, SQLCipher & SQLite, Botan, llama.cpp / GGML, Tor, and the Internet Archive.
+- Built with open-source projects we love: Qt 6, cjose, Jansson, OpenSSL, MNN, Tor, and the Internet Archive.
 
 ## 📄 License
 

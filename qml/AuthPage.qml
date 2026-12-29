@@ -70,7 +70,7 @@ Item {
             }
             Label {
                 visible: root.mode === "welcome"
-                text: "Private, encrypted mood journal and wellness vault (SQLCipher AES-256 + Argon2id)"
+                text: "Private mood journal and wellness vault. Your data is encrypted at all times"
                 color: Theme.subtext; font.pixelSize: 13
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
@@ -97,6 +97,31 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
+            }
+
+            // ---------- Existing vault (delete before creating a new one) ----------
+            Card {
+                visible: app.vaultExists
+                Layout.fillWidth: true
+                spacing: 10
+
+                Label {
+                    text: "Existing vault"
+                    color: Theme.text; font.pixelSize: 15; font.bold: true
+                }
+                Label {
+                    text: "A vault is already stored on this phone. To start over with a new vault, delete it first. This permanently removes its moods, tasks, gratitude entries and settings. Export a .jwe backup first if you want to keep it."
+                    color: Theme.subtext; font.pixelSize: 12; wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+                Button {
+                    text: "Delete existing vault…"
+                    Layout.fillWidth: true
+                    Material.background: Theme.danger
+                    Material.foreground: "white"
+                    enabled: !app.vaultBusy
+                    onClicked: deleteVaultDialog.open()
+                }
             }
 
             // ---------- Welcome ----------
@@ -154,7 +179,7 @@ Item {
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
 
                 Label {
-                    text: "Import backup (.mbbackup from Downloads)"
+                    text: "Import backup (.jwe from Downloads)"
                     color: Theme.text; font.pixelSize: 14; font.bold: true
                 }
                 TextField {
@@ -380,6 +405,29 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 Layout.fillWidth: true
             }
+        }
+    }
+
+    Dialog {
+        id: deleteVaultDialog
+        modal: true
+        title: "Delete existing vault?"
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 360)
+        standardButtons: Dialog.Yes | Dialog.No
+        onAccepted: {
+            app.wipeAll();
+            nameField.text = "";
+            importPassField.text = "";
+            setupPassField.text = "";
+            setupConfirmField.text = "";
+            unlockPassField.text = "";
+            root.mode = "welcome";
+        }
+        Label {
+            text: "This permanently deletes the existing encrypted vault and all its data on this phone. This cannot be undone. Export a .jwe backup first if you want to keep it."
+            wrapMode: Text.Wrap
+            width: parent.width
         }
     }
 }

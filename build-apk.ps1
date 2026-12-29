@@ -1,44 +1,53 @@
 # Build the Moodboost Android APK locally (Windows).
-# Expects the portable toolchain installed by setup (Qt 6.8.3 android +
-# desktop host, Android SDK, JDK 17) under the user profile.
+#
+# Exact tooling pins (verified 2026-12-26, sources in NOTES.md):
+#   Qt 6.12.0 exactly (android_arm64_v8a + desktop host kit, same version)
+#   NDK r30 (30.0.16248370, Clang 21 + lld), JDK 21, SDK platform
+#   android-37.0, build-tools 37.0.0, CMake 4.5.2, Ninja 1.13.2.
+#   Gradle 9.5.1 / AGP 9.2.1 ship with Qt's androiddeployqt template.
+# Override locations with MOODBOOST_QT_ANDROID, MOODBOOST_QT_HOST,
+# ANDROID_SDK_ROOT, ANDROID_NDK_ROOT, JAVA_HOME. No deprecated flags:
+# deprecation warnings are errors on first-party targets (CMake), and
+# this script never passes -Wno-deprecated.
 $ErrorActionPreference = "Stop"
 
-$Root   = $PSScriptRoot
-$QtRoot = "C:\Users\DAS\Qt\6.8.3\android_arm64_v8a"
-$Sdk    = "C:\Users\DAS\Android\Sdk"
-$Jdk    = "C:\Users\DAS\tools\jdk17"
-$Build  = Join-Path $Root "build-android"
+$Root = $PSScriptRoot
+$QtAndroid = if ($env:MOODBOOST_QT_ANDROID) { $env:MOODBOOST_QT_ANDROID }
+             else { Join-Path $env:USERPROFILE "Qt\6.12.0\android_arm64_v8a" }
+$QtHost = if ($env:MOODBOOST_QT_HOST) { $env:MOODBOOST_QT_HOST }
+          else { Join-Path $env:USERPROFILE "Qt\6.12.0\mingw_64" }
+$Sdk = if ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT }
+       else { Join-Path $env:USERPROFILE "Android\Sdk" }
+$Ndk = if ($env:ANDROID_NDK_ROOT) { $env:ANDROID_NDK_ROOT }
+       else { Join-Path $Sdk "ndk\30.0.16248370" }
+$Jdk = if ($env:JAVA_HOME) { $env:JAVA_HOME }
+       else { Join-Path $env:USERPROFILE "tools\jdk21" }
+$Build = Join-Path $Root "build-android"
 
-# Prefer CLion-bundled CMake/Ninja if they are not on PATH.
 $CMake = (Get-Command cmake -ErrorAction SilentlyContinue).Source
-if (-not $CMake) { $CMake = "C:\Users\DAS\AppData\Local\Programs\CLion\bin\cmake\win\x64\bin\cmake.exe" }
+if (-not $CMake) { throw "cmake 4.5.2 not found on PATH" }
 $Ninja = (Get-Command ninja -ErrorAction SilentlyContinue).Source
-if (-not $Ninja) { $Ninja = "C:\Users\DAS\AppData\Local\Programs\CLion\bin\ninja\win\x64\ninja.exe" }
+if (-not $Ninja) { throw "ninja 1.13.2 not found on PATH" }
+& $CMake --version | Select-Object -First 1
+& $Ninja --version
 
 $env:JAVA_HOME = $Jdk
 $env:ANDROID_SDK_ROOT = $Sdk
 $env:ANDROID_HOME = $Sdk
-$env:ANDROID_NDK_ROOT = "$Sdk\ndk\26.3.11579264"
+$env:ANDROID_NDK_ROOT = $Ndk
+$env:MOODBOOST_QT_ANDROID = $QtAndroid
+$env:MOODBOOST_QT_HOST = $QtHost
 $env:Path = "$Jdk\bin;$Sdk\platform-tools;$env:Path"
-# ggml (llama.cpp) requires a git executable at configure time.
-$GitCmd = "C:\Users\DAS\tools\mingit\cmd"
-if (Test-Path "$GitCmd\git.exe") { $env:Path = "$GitCmd;$env:Path" }
 
-$Toolchain = Join-Path $QtRoot "lib\cmake\Qt6\qt.toolchain.cmake"
-if (-not (Test-Path $Toolchain)) { throw "Qt Android toolchain not found at $Toolchain" }
-
-# Always (re)configure: cheap, and picks up CMakeLists/host-path changes.
-if ($true) {
-    & $CMake -S $Root -B $Build -G Ninja `
-        "-DCMAKE_TOOLCHAIN_FILE=$Toolchain" `
-        "-DANDROID_ABI=arm64-v8a" `
-        "-DANDROID_SDK_ROOT=$Sdk" `
-        "-DANDROID_NDK_ROOT=$env:ANDROID_NDK_ROOT" `
-        "-DCMAKE_BUILD_TYPE=Release" `
-        "-DQT_HOST_PATH=C:/Users/DAS/Qt/6.8.3/mingw_64" `
-        "-DCMAKE_MAKE_PROGRAM=$Ninja"
-    if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
+$Toolchain = Join-Path $QtAndroid "lib\cmake\Qt6\qt.toolchain.cmake"
+if (-not (Test-Path $Toolchain)) { throw "Qt 6.12.0 Android toolchain not found at $Toolchain" }
+if (-not (Test-Path (Join-Path $Ndk "build\cmake\android.toolchain.cmake"))) {
+    throw "NDK r30 (30.0.16248370) not found at $Ndk"
 }
+
+# Configure via the shared preset (single source of truth for flags).
+& $CMake --preset android-arm64 "-DCMAKE_MAKE_PROGRAM=$Ninja"
+if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
 
 # Clear stale prepared native libs (e.g. libggml*.so from an earlier
 # shared-library build) so they cannot leak into the APK.
@@ -61,7 +70,7 @@ $Out = Join-Path $Root "dist\Moodboost-android-arm64-v8a.apk"
 
 # Qt's Release deployment emits an UNSIGNED apk, which Android refuses to
 # install. Sign it with a locally generated debug key (testing only --
-# use a proper release keystore for store distribution).
+# use a proper release keystore, outside this script, for distribution).
 $UnsignedApk = Get-ChildItem -Recurse $Build -Filter "*unsigned.apk" |
     Where-Object { $_.FullName -match "android-build" } |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -74,7 +83,7 @@ if (-not (Test-Path $Keystore)) {
         -dname "CN=Moodboost Debug,O=LocalDev,C=IN"
     if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
 }
-$BuildTools = "$Sdk\build-tools\35.0.0"
+$BuildTools = Join-Path $Sdk "build-tools\37.0.0"
 $Aligned = Join-Path $Build "aligned-unsigned.apk"
 & "$BuildTools\zipalign.exe" -f -p 4 $SourceApk $Aligned
 if ($LASTEXITCODE -ne 0) { throw "zipalign failed" }
@@ -83,7 +92,11 @@ if ($LASTEXITCODE -ne 0) { throw "zipalign failed" }
 if ($LASTEXITCODE -ne 0) { throw "apksigner sign failed" }
 & "$BuildTools\apksigner.bat" verify $Out
 if ($LASTEXITCODE -ne 0) { throw "apksigner verify failed" }
+# Pruned Qt style/tooling libs (CMakeLists.txt qt_import_plugins) must
+# not silently reappear.
+& python tools\check_apk_pruned.py $Out
+if ($LASTEXITCODE -ne 0) { throw "pruned-library check failed" }
 
 $Signed = Get-Item $Out
-Write-Host "APK ready (signed): $Out ($([math]::Round($Signed.Length/1MB,2)) MB)"
+Write-Host "APK ready (debug-signed): $Out ($([math]::Round($Signed.Length/1MB,2)) MB)"
 Write-Host "Install with: adb install -r `"$Out`""

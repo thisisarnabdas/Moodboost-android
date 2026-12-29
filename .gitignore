@@ -1,10 +1,22 @@
-build-android/
-*.keystore
+# Build output
 build/
+build-android/
+build-host-tests/
+.gradle/
+.cxx/
 dist/
+
+# Packages / signing (never commit a keystore)
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# User data / models (never commit vaults, backups or model weights)
+*.gguf
+moodboost.jwe
+
+# Misc
 *.zip
 *.log
-
-*.gguf
-*.mbbackup
-
+__pycache__/

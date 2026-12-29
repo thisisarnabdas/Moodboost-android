@@ -1,13 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    android:versionCode="2"
+    android:versionName="1.1.0">
 
-    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
+    <!-- min/target SDK (28/37) come from CMake QT_ANDROID_MIN_SDK_VERSION /
+         QT_ANDROID_TARGET_SDK_VERSION via gradle.properties. AGP 9.0+
+         (Qt 6.12 template) rejects <uses-sdk> for SDK version control. -->
 
     <!-- Library page only: online lookup on archive.org. Everything else is offline. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Daily check-in reminder notification (runtime permission on
+         Android 13+; ignored below). No SCHEDULE_EXACT_ALARM: the
+         reminder uses an inexact allow-while-idle alarm. No
+         RECEIVE_BOOT_COMPLETED: reminder settings live in the
+         encrypted vault, so there is deliberately no plaintext
+         schedule mirror for a boot receiver to re-arm from; the
+         alarm is re-armed on next vault unlock instead. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:label="Moodboost"
@@ -27,13 +37,24 @@
             <!-- Explicit Qt loader metadata: do not rely on the Gradle
                  deployment step injecting these (observed missing after
                  cleaning android-build, which breaks QtLoader). -->
-            <meta-data android:name="android.app.lib_name" android:value="MoodBoostAndroid" />
+            <meta-data android:name="android.app.lib_name" android:value="MoodboostAndroid" />
             <meta-data android:name="android.app.qt_sources" android:value="qrc:/qt/qml" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Daily reminder alarm target. Explicit-intent only
+             (AlarmManager PendingIntent from this app), hence
+             exported=false. -->
+        <receiver
+            android:name="io.moodboost.android.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.moodboost.android.action.REMINDER_FIRE" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>

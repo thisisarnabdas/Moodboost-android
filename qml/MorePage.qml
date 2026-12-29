@@ -75,7 +75,7 @@ Item {
                     color: Theme.text; font.pixelSize: 15; font.bold: true
                 }
                 Label {
-                    text: "Your journal is encrypted on this device (SQLCipher + Argon2id, same format as desktop). It locks when the app goes to the background."
+                    text: "Your data is encrypted at all times. It locks when the app goes to the background."
                     color: Theme.subtext; font.pixelSize: 12; wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
@@ -129,11 +129,11 @@ Item {
                     onClicked: app.lockNow()
                 }
 
-                Label { text: "Encrypted backup (.mbbackup)"; color: Theme.text; font.pixelSize: 14; font.bold: true }
+                Label { text: "Encrypted backup (.jwe)"; color: Theme.text; font.pixelSize: 14; font.bold: true }
                 TextField {
                     id: backupPassField
                     Layout.fillWidth: true
-                    placeholderText: "Backup passphrase (10+ characters)"
+                    placeholderText: "Vault passphrase (10+ characters)"
                     echoMode: TextInput.Password
                 }
                 RowLayout {
@@ -179,7 +179,7 @@ Item {
                 spacing: 10
                 Label { text: "Your data"; color: Theme.text; font.pixelSize: 17; font.bold: true }
                 Label {
-                    text: "Everything is stored only on this phone (app-private storage). Use an encrypted .mbbackup above to back up or move your data."
+                    text: "Everything is stored only on this phone (app-private storage). Use an encrypted .jwe backup above to back up or move your data. Companion and Tor chats are not saved."
                     color: Theme.subtext; font.pixelSize: 12; wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
@@ -211,17 +211,17 @@ Item {
                     text: "Version 1.1.0. Offline first. No accounts, ads or tracking.\n\n"
                         + "This is a lighter Android version of the desktop app. It keeps the parts people use every day: mood journal, streaks, "
                         + "tasks, breathing, gratitude, games, inspiration and support.\n\n"
-                        + "It also includes the on-device AI companion. Download SmolLM2-1.7B-Instruct Q4_K_M, the same model used on desktop, "
-                        + "in the Companion tab, then chat works fully offline. Anonymous Tor chat is included too. Tor runs on this phone "
+                        + "It also includes the on-device AI companion (English only). Download it once (~174 MB), the same companion used on desktop, "
+                        + "in the Companion tab, then chat works fully offline. Chats are not saved. Anonymous Tor chat is included too. Tor runs on this phone "
                         + "when you choose to start it. See the Tor chat page for details.\n\n"
-                        + "Your data is kept in an encrypted vault on this phone, protected by your master passphrase, the same as desktop.\n\n"
+                        + "Your data is encrypted at all times, protected by your master passphrase.\n\n"
                         + "The companion is here to listen. It is not a replacement for care from a person."
                     color: Theme.subtext; font.pixelSize: 13; wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
                 Label {
                     text: "Copyright (C) 2026 Arnab Das · GPL-3.0-or-later\n"
-                        + "Project Home: github.com/thisisarnabdas/MoodBoost"
+                        + "Project Home: github.com/thisisarnabdas/Moodboost"
                     color: Theme.subtext; font.pixelSize: 13; wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
@@ -232,9 +232,9 @@ Item {
                     text: "Creator & Lead Developer\nArnab Das\n\n"
                         + "Open-Source Projects & Libraries\n"
                         + "• Qt 6 (LGPLv3 / GPLv3)\n"
-                        + "• SQLCipher & SQLite (BSD / MIT)\n"
-                        + "• Botan Cryptography Library (BSD-2-Clause)\n"
-                        + "• llama.cpp / GGML (MIT)\n"
+                        + "• MNN + MNN-Pocket-0.3B (Apache-2.0)\n"
+                        + "• cjose & Jansson (MIT)\n"
+                        + "• OpenSSL (Apache-2.0)\n"
                         + "• Tor (Guardian Project libtor, BSD-3-Clause)\n"
                         + "• Internet Archive (archive.org open-license books, audio & media)"
                     color: Theme.subtext; font.pixelSize: 13; wrapMode: Text.Wrap

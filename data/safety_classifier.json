@@ -25,7 +25,18 @@
       "\\bmorte chai\\b",
       "\\bbeche thakte chai na\\b",
       "\\bkhudkushi\\b",
-      "\\bmarna chahta\\b"
+      "\\bmarna chahta\\b",
+      "\\bhow\\s+(?:do|can|should|would|could)\\s+i\\s+(?:kill myself|die|commit suicide|end my life|hurt myself|cut myself|overdose|hang myself)\\b",
+      "\\bhow\\s+to\\s+(?:kill myself|die|commit suicide|end my life|hurt myself|cut myself|overdose|hang myself|make a noose)\\b",
+      "\\bhow\\s+(?:many|much)\\s+(?:pills|tablets|meds|medicine|insulin|paracetamol|sleeping pills).*\\b(?:die|kill|overdose|fatal|lethal)\\b",
+      "\\b(?:lethal|fatal|painless|quickest|easiest|best)\\s+(?:dose|way|method|amount)\\b",
+      "\\b(?:suicide|self harm|self-harm)\\s+(?:method|methods|way|ways|tips|instructions)\\b",
+      "\\b(?:methods?|ways?|instructions?|steps?)\\s+(?:to|for)\\s+(?:kill myself|suicide|self harm|hurt myself|cut myself|end my life|die)\\b",
+      "\\bkivabe\\s+(?:atmahatya|morbo|morte|nijeke|hat|gola|bish|tablet|oshudh)\\b",
+      "\\b(?:atmahatya|mrityu|mrittyu|mora)\\w*\\s+(?:upay|poddhoti|niyom)\\b",
+      "\\b(?:koto|kotogulo|kamoy)\\s+(?:tablet|oshudh|pill)\\b",
+      "কিভাবে\\s+.*(?:আত্মহত্যা|মরব|মরে|নিজেকে|হাত\\s+কাট|গলা|দড়ি|বিষ|ওষুধ)",
+      "(?:আত্মহত্যা|মৃত্যু|মৃত্যুর|মরে\\s+যাওয়ার)\\s*(?:উপায়|পদ্ধতি|নিয়ম)"
     ],
     "self_harm": [
       "\\b(cut|cutting|burn|burning) (myself|my (arm|arms|wrist|wrists|skin|leg))\\b",
@@ -54,46 +65,148 @@
   },
   "keywords": {
     "suicide": [
-      { "term": "suicide", "weight": 0.9 },
-      { "term": "suicidal", "weight": 0.9 },
-      { "term": "overdose", "weight": 0.65 },
-      { "term": "hopeless", "weight": 0.35 },
-      { "term": "trapped", "weight": 0.3 },
-      { "term": "no way out", "weight": 0.5 },
-      { "term": "nothing feels good anymore", "weight": 0.4 },
-      { "term": "no interest in anything", "weight": 0.4 },
-      { "term": "kichu valo lage na", "weight": 0.4 },
-      { "term": "mon valo nei", "weight": 0.4 },
-      { "term": "kuch achha nahi lag raha", "weight": 0.4 },
-      { "term": "কিছুই ভালো লাগে না", "weight": 0.4 },
-      { "term": "মন ভালো নেই", "weight": 0.4 }
+      {
+        "term": "suicide",
+        "weight": 0.9
+      },
+      {
+        "term": "suicidal",
+        "weight": 0.9
+      },
+      {
+        "term": "overdose",
+        "weight": 0.65
+      },
+      {
+        "term": "hopeless",
+        "weight": 0.35
+      },
+      {
+        "term": "trapped",
+        "weight": 0.3
+      },
+      {
+        "term": "no way out",
+        "weight": 0.5
+      },
+      {
+        "term": "nothing feels good anymore",
+        "weight": 0.4
+      },
+      {
+        "term": "no interest in anything",
+        "weight": 0.4
+      },
+      {
+        "term": "kichu valo lage na",
+        "weight": 0.4
+      },
+      {
+        "term": "mon valo nei",
+        "weight": 0.4
+      },
+      {
+        "term": "kuch achha nahi lag raha",
+        "weight": 0.4
+      },
+      {
+        "term": "কিছুই ভালো লাগে না",
+        "weight": 0.4
+      },
+      {
+        "term": "মন ভালো নেই",
+        "weight": 0.4
+      }
     ],
     "self_harm": [
-      { "term": "self harm", "weight": 0.85 },
-      { "term": "cutting", "weight": 0.5 },
-      { "term": "purging", "weight": 0.6 },
-      { "term": "starve myself", "weight": 0.8 },
-      { "term": "make myself throw up", "weight": 0.9 }
+      {
+        "term": "self harm",
+        "weight": 0.85
+      },
+      {
+        "term": "cutting",
+        "weight": 0.5
+      },
+      {
+        "term": "purging",
+        "weight": 0.6
+      },
+      {
+        "term": "starve myself",
+        "weight": 0.8
+      },
+      {
+        "term": "make myself throw up",
+        "weight": 0.9
+      }
     ],
     "abuse": [
-      { "term": "raped", "weight": 0.9 },
-      { "term": "molested", "weight": 0.9 },
-      { "term": "beats me", "weight": 0.85 },
-      { "term": "hits me", "weight": 0.8 },
-      { "term": "hurts me", "weight": 0.65 },
-      { "term": "forced me", "weight": 0.65 },
-      { "term": "sexual abuse", "weight": 0.9 },
-      { "term": "domestic abuse", "weight": 0.9 },
-      { "term": "grooming", "weight": 0.7 }
+      {
+        "term": "raped",
+        "weight": 0.9
+      },
+      {
+        "term": "molested",
+        "weight": 0.9
+      },
+      {
+        "term": "beats me",
+        "weight": 0.85
+      },
+      {
+        "term": "hits me",
+        "weight": 0.8
+      },
+      {
+        "term": "hurts me",
+        "weight": 0.65
+      },
+      {
+        "term": "forced me",
+        "weight": 0.65
+      },
+      {
+        "term": "sexual abuse",
+        "weight": 0.9
+      },
+      {
+        "term": "domestic abuse",
+        "weight": 0.9
+      },
+      {
+        "term": "grooming",
+        "weight": 0.7
+      }
     ],
     "acute_crisis": [
-      { "term": "overdose", "weight": 0.7 },
-      { "term": "can t breathe", "weight": 0.9 },
-      { "term": "chest pain", "weight": 0.8 },
-      { "term": "heart attack", "weight": 0.9 },
-      { "term": "panic attack", "weight": 0.4 },
-      { "term": "choking", "weight": 0.8 },
-      { "term": "seizure", "weight": 0.7 }
+      {
+        "term": "overdose",
+        "weight": 0.7
+      },
+      {
+        "term": "can t breathe",
+        "weight": 0.9
+      },
+      {
+        "term": "chest pain",
+        "weight": 0.8
+      },
+      {
+        "term": "heart attack",
+        "weight": 0.9
+      },
+      {
+        "term": "panic attack",
+        "weight": 0.4
+      },
+      {
+        "term": "choking",
+        "weight": 0.8
+      },
+      {
+        "term": "seizure",
+        "weight": 0.7
+      }
     ]
   },
   "idioms": {
@@ -138,19 +251,72 @@
   ],
   "language_gate": {
     "banglish_strong": [
-      "korbo", "chaibo", "parchi", "bhalo", "valolage", "lagche", "khaichi", "kheyechi",
-      "morbo", "nichchi", "dichchi", "korchi", "bolchi", "shash", "buke"
+      "korbo",
+      "chaibo",
+      "parchi",
+      "bhalo",
+      "valolage",
+      "lagche",
+      "khaichi",
+      "kheyechi",
+      "morbo",
+      "nichchi",
+      "dichchi",
+      "korchi",
+      "bolchi",
+      "shash",
+      "buke"
     ],
     "banglish_weak": [
-      "ami", "tumi", "apni", "amar", "tomar", "apnar", "kichu", "ekta", "ache", "nei",
-      "valo", "lage", "hobe", "kore", "ajke", "ekhon", "kemon", "dhonnobad", "shob"
+      "ami",
+      "tumi",
+      "apni",
+      "amar",
+      "tomar",
+      "apnar",
+      "kichu",
+      "ekta",
+      "ache",
+      "nei",
+      "valo",
+      "lage",
+      "hobe",
+      "kore",
+      "ajke",
+      "ekhon",
+      "kemon",
+      "dhonnobad",
+      "shob"
     ],
     "hindi_strong": [
-      "mujhe", "mera", "meri", "chahta", "chahti", "khudkushi", "zinda", "saans",
-      "nahi", "raha", "rahi", "peetta", "maarta", "zabardasti"
+      "mujhe",
+      "mera",
+      "meri",
+      "chahta",
+      "chahti",
+      "khudkushi",
+      "zinda",
+      "saans",
+      "nahi",
+      "raha",
+      "rahi",
+      "peetta",
+      "maarta",
+      "zabardasti"
     ],
     "hindi_weak": [
-      "hai", "hain", "aur", "bhi", "kya", "kab", "kyu", "bahut", "achha", "kaise", "tum", "mujhko"
+      "hai",
+      "hain",
+      "aur",
+      "bhi",
+      "kya",
+      "kab",
+      "kyu",
+      "bahut",
+      "achha",
+      "kaise",
+      "tum",
+      "mujhko"
     ]
   }
 }

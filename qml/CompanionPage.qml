@@ -84,7 +84,7 @@ Item {
             }
         }
 
-        // On-device AI model card (llama.cpp). Until a model is downloaded
+        // On-device AI companion card. Until the companion is downloaded
         // the built-in offline replies below are used automatically.
         Card {
             Layout.fillWidth: true
@@ -188,7 +188,7 @@ Item {
             }
             Label {
                 visible: root.ai.activeDownloaded
-                text: "Downloads once over Wi-Fi (verified). After that, every reply is generated offline on this phone. SmolLM2-1.7B-Instruct replies take a few seconds."
+                text: "Downloads once over Wi-Fi (verified, ~174 MB). After that, every reply is generated offline on this phone, in English only. Chats are not saved."
                 color: Theme.subtext; font.pixelSize: 11; wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }

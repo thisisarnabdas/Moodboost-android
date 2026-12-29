@@ -1,10 +1,16 @@
 name: Build APK
 
-# Fast Android pipeline modeled on the AetherGuard release recipe:
-# Qt host+Android kits with cache, ccache, Gradle cache, FetchContent
-# cache, shallow checkout, and a rolling GitHub Release on main.
-# Native deps (Botan, SQLCipher, OpenSSL, libtor) are vendored under
-# third_party/, so only llama.cpp is fetched (cached).
+# Android pipeline: Qt 6.12.0 exactly (host + Android kits), NDK Clang +
+# lld (asserted, CI fails otherwise), caches, APK + AAB artifacts.
+# Native deps mirror desktop's JWE set: cjose + Jansson vendored as
+# source (static), OpenSSL + libtor vendored as arm64 .so under
+# third_party/; only MNN (pinned v1.2.0 tarball) is fetched.
+#
+# SECRETS-FREE by design: this workflow reads no repository secrets and
+# publishes no release. The APK is signed with a throwaway debug key so
+# it installs for testing; store/release signing happens outside CI
+# with the real keystore. (A debug-signed APK cannot update an install
+# signed with a different key -- expected for CI artifacts.)
 
 on:
   push:
@@ -21,30 +27,124 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  QT_VERSION: '6.12.0'
+  # Exact tooling pins (verified 2026-12-26; sources in NOTES.md).
+  # Qt 6.12 supported config: NDK r30, JDK 21, Gradle 9.5.1/AGP 9.2.1
+  # (Gradle/AGP ship with Qt's androiddeployqt template), SDK platform
+  # android-37.0 + build-tools 37.0.0. App min/target SDK are 28/37 in
+  # CMakeLists.txt (QT_ANDROID_MIN/TARGET_SDK_VERSION; the manifest must
+  # not carry <uses-sdk> — AGP 9 rejects it).
+  NDK_VERSION: 30.0.16248370
+  ANDROID_PLATFORM: android-37.0
+  BUILD_TOOLS: 37.0.0
+  CMAKE_VERSION: 4.5.2
+  NINJA_VERSION: 1.13.2
+  JDK_VERSION: '21'
+
 jobs:
-  android:
-    name: Android APK (arm64-v8a)
+  architecture:
+    name: Architecture checks
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      # Matches the local Windows build kit (Qt 6.8.3 + NDK r26 + JDK 17).
-      NDK_VERSION: 26.3.11579264
-      ANDROID_PLATFORM: android-35
-      BUILD_TOOLS: 35.0.0
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Layer / dependency-ownership checks
+        run: python3 tools/check_architecture.py
+
+      - name: Strict dependency pins (vendored OpenSSL/cjose/Jansson)
+        run: python3 tests/crypto_compat/check_dep_pins.py
+
+  host-core-tests:
+    name: Host core tests (Clang + lld)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
 
-      - name: Set up JDK 17
+      # libssl-dev: host vault/data/interop tests link system OpenSSL
+      # >= 3.0 (desktop-style find_package); the APK ships the vendored
+      # pinned 3.5.10 arm64 build instead.
+      - name: Install Clang + lld + Ninja + OpenSSL headers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang lld ninja-build libssl-dev
+          clang --version | head -1
+          ld.lld --version | head -1
+
+      - name: Install pinned CMake + Ninja (exact versions)
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user "cmake==$CMAKE_VERSION"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          curl -fsSL -o "$RUNNER_TEMP/ninja.zip" \
+            "https://github.com/ninja-build/ninja/releases/download/v$NINJA_VERSION/ninja-linux.zip"
+          unzip -o "$RUNNER_TEMP/ninja.zip" -d "$HOME/.local/bin"
+          "$HOME/.local/bin/cmake" --version | head -1
+          "$HOME/.local/bin/ninja" --version
+
+      - name: Install Qt host (desktop gcc_64 kit, built artifacts only)
+        id: qt_host
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+
+      # Core modules only (vault/data/safety/moderation/companion
+      # logic + JWE interop tests): vendored cjose/Jansson build from
+      # source, OpenSSL is the system one; the vendored arm64 .so
+      # artifacts and MNN are not part of this build.
+      # moodboost_require_clang() fails configure if this is not Clang.
+      - name: Configure + build + test (linux-host-tests preset)
+        env:
+          MOODBOOST_QT_HOST: ${{ steps.qt_host.outputs.qt-root-dir }}
+        run: |
+          set -euo pipefail
+          cmake --preset linux-host-tests
+          grep -q 'CMAKE_CXX_COMPILER_ID:STRING=Clang' \
+            build-host-tests/CMakeCache.txt \
+            || grep -qi 'clang' build-host-tests/CMakeCache.txt \
+            || { echo '::error::Host build is not using Clang'; exit 1; }
+          cmake --build --preset linux-host-tests -j
+          ctest --preset linux-host-tests
+
+      # qmllint gate on the (byte-identical) QML UI. Scoped: unqualified/
+      # missing-property need module type info for the `app` context
+      # property + Theme singleton (633 standalone warnings, all that
+      # class); block-scope-var/incompatible-type/import are 4 warnings
+      # inside frozen QML that cannot be fixed without breaking the
+      # UI-intact rule. Everything else is zero-warning (verified locally:
+      # 0 warnings in enabled categories; -W 1 because qmllint -W 0 exits
+      # 255 even on a clean run in the Qt 6.12.0 host kit).
+      - name: qmllint (zero warnings, frozen-UI categories scoped)
+        env:
+          MOODBOOST_QT_HOST: ${{ steps.qt_host.outputs.qt-root-dir }}
+        run: |
+          set -euo pipefail
+          QMLLINT=$(find "$MOODBOOST_QT_HOST" -name qmllint -type f | head -1)
+          [ -n "$QMLLINT" ] || { echo 'qmllint not found in Qt host kit'; exit 1; }
+          "$QMLLINT" -W 1 --unqualified disable --missing-property disable --block-scope-var-declaration disable --incompatible-type disable --import disable qml/*.qml
+
+  android:
+    name: Android APK/AAB (arm64-v8a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 21 (Temurin; Qt 6.12 requires JDK 21+)
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: ${{ env.JDK_VERSION }}
 
       - name: Install Android SDK packages + NDK
         run: |
@@ -56,7 +156,6 @@ jobs:
             echo "sdkmanager not found under $ANDROID_SDK_ROOT/cmdline-tools"
             exit 1
           fi
-          echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;$ANDROID_PLATFORM" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
           NDK="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
@@ -67,13 +166,24 @@ jobs:
             echo "ANDROID_NDK_HOME=$NDK"
           } >> "$GITHUB_ENV"
 
+      - name: Install pinned CMake + Ninja (exact versions)
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user "cmake==$CMAKE_VERSION"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          curl -fsSL -o "$RUNNER_TEMP/ninja.zip" \
+            "https://github.com/ninja-build/ninja/releases/download/v$NINJA_VERSION/ninja-linux.zip"
+          unzip -o "$RUNNER_TEMP/ninja.zip" -d "$HOME/.local/bin"
+          "$HOME/.local/bin/cmake" --version | head -1
+          "$HOME/.local/bin/ninja" --version
+
       # Android cross builds need a desktop Qt of the same version
       # (QT_HOST_PATH) for moc, rcc, androiddeployqt and friends.
       - name: Install Qt host (desktop gcc_64)
         id: qt_host
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: ${{ env.QT_VERSION }}
           target: desktop
           arch: linux_gcc_64
           cache: true
@@ -82,23 +192,24 @@ jobs:
         id: qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: ${{ env.QT_VERSION }}
           target: android
           arch: android_arm64_v8a
           cache: true
 
-      # llama.cpp is fetched as a zip by FetchContent; cache the whole
-      # _deps tree so repeat builds skip the download and re-clone.
-      - name: Cache FetchContent deps (llama.cpp)
+      # MNN is fetched as a tarball by FetchContent; cache the
+      # _deps tree so repeat builds skip the download. Key includes the
+      # dependency cmake file so a pin bump invalidates the cache.
+      - name: Cache FetchContent deps (MNN)
         uses: actions/cache@v5
         with:
           path: build-android/_deps
-          key: fetchcontent-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+          key: fetchcontent-${{ runner.os }}-${{ hashFiles('cmake/MoodboostDependencies.cmake', 'cmake/MoodboostDependencies.cmake') }}
           restore-keys: |
             fetchcontent-${{ runner.os }}-
 
-      # androiddeployqt runs Gradle, which downloads its distribution, the
-      # Android Gradle plugin and their dependencies on every fresh runner.
+      # androiddeployqt runs Gradle, which downloads its distribution,
+      # the Android Gradle plugin and their dependencies on fresh runners.
       - name: Cache Gradle
         uses: actions/cache@v5
         with:
@@ -120,52 +231,74 @@ jobs:
           key: ccache-android-arm64-v8a-${{ github.sha }}
           restore-keys: ccache-android-arm64-v8a-
 
-      - name: Configure + build APK
+      - name: Configure (android-arm64 preset)
+        env:
+          MOODBOOST_QT_ANDROID: ${{ steps.qt.outputs.qt-root-dir }}
+          MOODBOOST_QT_HOST: ${{ steps.qt_host.outputs.qt-root-dir }}
         run: |
           set -euo pipefail
-          export CCACHE_DIR="$HOME/.cache/ccache"
-          export CCACHE_MAXSIZE=500M
-          export CCACHE_COMPRESS=1
-          QT_PATH="${{ steps.qt.outputs.qt-root-dir }}"
-          QT_HOST="${{ steps.qt_host.outputs.qt-root-dir }}"
+          QT_PATH="$MOODBOOST_QT_ANDROID"
+          QT_HOST="$MOODBOOST_QT_HOST"
           [ -f "$QT_HOST/lib/cmake/Qt6/Qt6Config.cmake" ] || QT_HOST="$(dirname "$QT_PATH")/gcc_64"
-          TOOLCHAIN="$QT_PATH/lib/cmake/Qt6/qt.toolchain.cmake"
-          for f in "$TOOLCHAIN" "$QT_HOST/lib/cmake/Qt6/Qt6Config.cmake"; do
+          export MOODBOOST_QT_HOST="$QT_HOST"
+          for f in "$QT_PATH/lib/cmake/Qt6/qt.toolchain.cmake" \
+                   "$QT_HOST/lib/cmake/Qt6/Qt6Config.cmake"; do
             [ -f "$f" ] || { echo "Missing: $f"; exit 1; }
           done
           echo "Qt Android kit: $QT_PATH"
           echo "Qt host kit:    $QT_HOST"
           echo "NDK:            $ANDROID_NDK_ROOT"
-
-          # Qt's toolchain file chains the NDK toolchain and adds the Qt
-          # kit to CMAKE_FIND_ROOT_PATH.
-          cmake -S . -B build-android -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
-            -DQT_HOST_PATH="$QT_HOST" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-28 \
-            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
-            -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
-            -DCMAKE_BUILD_TYPE=Release \
+          cmake --preset android-arm64 \
+            -DMOODBOOST_STRICT_DEP_PINS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -Wno-deprecated
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
-          # `apk` runs androiddeployqt; the app target alone only builds the .so.
-          cmake --build build-android --target apk -j
-          ccache -s || true
-          find build-android -name '*.apk' -exec ls -lh {} \;
+      # Hard gate: the Android build must be NDK Clang + lld. Configure
+      # already fails via moodboost_require_clang(); assert it again from
+      # the cache so a toolchain change cannot slip through silently.
+      - name: Assert Clang + lld
+        run: |
+          set -euo pipefail
+          grep -E 'CMAKE_CXX_COMPILER:' build-android/CMakeCache.txt || true
+          if ! grep -qiE 'CMAKE_CXX_COMPILER:[^=]*=.*clang' build-android/CMakeCache.txt; then
+            echo '::error::Android build compiler is not Clang'
+            exit 1
+          fi
+          # lld is selected via -fuse-ld=lld (MoodboostCompiler.cmake);
+          # confirm the NDK linker it resolves to exists.
+          ls "$ANDROID_NDK_ROOT"/toolchains/llvm/prebuilt/*/bin/ld.lld
 
-      # A release APK is built unsigned and will not install. Sign it with
-      # the keystore from repository secrets (ANDROID_KEYSTORE_B64,
-      # ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS). Without them, a throwaway
-      # key is used, so every build has a different signature and cannot be
-      # installed as an update over the previous one.
-      - name: Align + sign + name APK
+      - name: Build APK (and AAB when the target exists)
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CCACHE_DIR: ~/.cache/ccache
+        run: |
+          set -euo pipefail
+          export CCACHE_DIR="$HOME/.cache/ccache"
+          export CCACHE_MAXSIZE=500M
+          export CCACHE_COMPRESS=1
+          # `apk` runs androiddeployqt; the app target alone only builds
+          # the .so. Release config strips the app .so at link time.
+          cmake --build build-android --target apk -j
+          if cmake --build build-android --target help 2>/dev/null | grep -qw aab; then
+            cmake --build build-android --target aab -j
+          else
+            echo '::warning::No aab target in this Qt version; APK only'
+          fi
+          ccache -s || true
+          find build-android \( -name '*.apk' -o -name '*.aab' \) -exec ls -lh {} \;
+          # Size report for the record (APK payload discipline on cheap
+          # devices): largest entries in the APK.
+          APK_IN=$(find build-android -name '*.apk' -path '*release*' | head -1)
+          [ -n "$APK_IN" ] || APK_IN=$(find build-android -name '*.apk' | head -1)
+          unzip -l "$APK_IN" | sort -k1 -n -r | head -20 || true
+          # Pruned Qt style/tooling libs (CMakeLists.txt
+          # qt_import_plugins) must not silently reappear.
+          python3 tools/check_apk_pruned.py "$APK_IN"
+
+      # Qt's Release deployment emits an UNSIGNED apk, which Android
+      # refuses to install. Sign with a throwaway debug key (testing
+      # only; release signing is done outside CI, no secrets here).
+      - name: Align + debug-sign + name APK
         run: |
           set -euo pipefail
           VERSION=$(grep -m1 -A1 '^project(MoodboostAndroid' CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
@@ -173,66 +306,31 @@ jobs:
           [ -n "$APK_IN" ] || APK_IN=$(find build-android -name '*.apk' | head -1)
           [ -n "$APK_IN" ] || { echo "No APK produced"; exit 1; }
           echo "Input APK: $APK_IN"
-
           BT="$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS"
-          if [ -n "${KEYSTORE_B64:-}" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            KS="$RUNNER_TEMP/release.jks"; PASS="$KEYSTORE_PASS"; ALIAS="${KEY_ALIAS:-key0}"
-          else
-            echo "::warning::ANDROID_KEYSTORE_B64 not set, signing with a throwaway debug key"
-            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.jks" -storepass android -keypass android \
-              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            KS="$RUNNER_TEMP/debug.jks"; PASS=android; ALIAS=androiddebugkey
-          fi
-
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.jks" \
+            -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
           OUT="Moodboost-$VERSION-android-arm64-v8a.apk"
           "$BT/zipalign" -f -p 4 "$APK_IN" "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" \
-            --ks-key-alias "$ALIAS" --key-pass "pass:$PASS" \
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/debug.jks" \
+            --ks-pass pass:android --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
             --out "$OUT" "$RUNNER_TEMP/aligned.apk"
           "$BT/apksigner" verify "$OUT"
           ls -lh "$OUT"
+          # Collect the AAB (unsigned; Play/store signing is external).
+          AAB_IN=$(find build-android -name '*.aab' | head -1 || true)
+          if [ -n "${AAB_IN:-}" ]; then
+            cp "$AAB_IN" "Moodboost-$VERSION-android-arm64-v8a.aab"
+            ls -lh "Moodboost-$VERSION-android-arm64-v8a.aab"
+          fi
 
       - uses: actions/upload-artifact@v6
         with:
           name: Moodboost-android-arm64-v8a
-          path: Moodboost-*-android-arm64-v8a.apk
+          path: |
+            Moodboost-*-android-arm64-v8a.apk
+            Moodboost-*-android-arm64-v8a.aab
           retention-days: 14
           if-no-files-found: error
-
-  release:
-    name: Publish rolling Release
-    needs: [android]
-    if: ${{ !cancelled() && github.ref_name == 'main' && needs.android.result == 'success' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: "*"
-          path: dist
-          merge-multiple: true
-      - name: Publish GitHub Release (rolling v<version>)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          VERSION=$(grep -m1 -A1 '^project(MoodboostAndroid' CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
-          TAG="v$VERSION"
-          APK=$(ls dist/Moodboost-"$VERSION"-android-arm64-v8a.apk)
-          echo "Releasing $TAG with $APK"
-
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            # Rolling release: move the tag to this commit, then replace assets.
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" \
-              -f sha="$GITHUB_SHA" -F force=true \
-              || echo "::warning::Could not move tag $TAG to $GITHUB_SHA"
-            gh release upload "$TAG" "$APK" --clobber
-          else
-            gh release create "$TAG" "$APK" \
-              --target "$GITHUB_SHA" \
-              --title "Moodboost Android $VERSION" \
-              --generate-notes \
-              --latest
-          fi

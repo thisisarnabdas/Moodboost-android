@@ -2,13 +2,25 @@
 #pragma once
 
 #include "AiCompanion.h"
-#include "Database.h"
 #include "SafetyFilter.h"
 #include "TorChat.h"
-#include "Vault.h"
+#include "data/repositories/AchievementRepository.h"
+#include "data/repositories/ContentRepository.h"
+#include "data/repositories/FeedbackRepository.h"
+#include "data/repositories/GameStatsRepository.h"
+#include "data/repositories/GratitudeRepository.h"
+#include "data/repositories/MoodRepository.h"
+#include "data/repositories/SettingsRepository.h"
+#include "data/repositories/TaskRepository.h"
+#include "vault/core/VaultService.h"
 
+#include <QDate>
+#ifdef Q_OS_ANDROID
 #include <QJniObject>
+#endif
+#include <QTranslator>
 #include <QNetworkAccessManager>
+#include <QTime>
 #include <QTimer>
 #include <QObject>
 #include <QVariantList>
@@ -16,9 +28,10 @@
 class QNetworkReply;
 
 // Single QML-facing facade. QML binds to the properties below; every
-// mutation reloads from SQLite (personal-data volumes are tiny, so this
-// stays simple and fast, no background threads needed) and emits
-// dataChanged() once.
+// mutation reloads from the in-memory JWE vault document via the
+// desktop repositories (personal-data volumes are tiny, so this stays
+// simple and fast) and emits dataChanged() once. Companion chat is
+// session-only memory, never persisted (desktop parity).
 class AppController : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList moodEntries READ moodEntries NOTIFY dataChanged)
@@ -42,13 +55,15 @@ class AppController : public QObject {
     Q_PROPERTY(QString dailyAffirmation READ dailyAffirmation NOTIFY dataChanged)
     Q_PROPERTY(QString gratitudePrompt READ gratitudePrompt NOTIFY dataChanged)
     Q_PROPERTY(bool vaultExists READ vaultExists NOTIFY dataChanged)
+    // Old QML AuthPage binds legacyPending; JWE design has no legacy
+    // migration, so it is permanently false (backend-only shim).
+    Q_PROPERTY(bool legacyPending READ legacyPending CONSTANT)
     Q_PROPERTY(bool vaultUnlocked READ vaultUnlocked NOTIFY dataChanged)
     Q_PROPERTY(QString displayName READ displayName NOTIFY dataChanged)
     Q_PROPERTY(bool vaultBusy READ vaultBusy NOTIFY dataChanged)
     Q_PROPERTY(QString vaultStatusText READ vaultStatusText NOTIFY dataChanged)
     Q_PROPERTY(int vaultBackoffSeconds READ vaultBackoffSeconds NOTIFY dataChanged)
     Q_PROPERTY(QStringList recentVaults READ recentVaults NOTIFY dataChanged)
-    Q_PROPERTY(bool legacyPending READ legacyPending NOTIFY dataChanged)
     Q_PROPERTY(bool darkMode READ darkMode NOTIFY dataChanged)
     Q_PROPERTY(bool libraryBusy READ libraryBusy NOTIFY dataChanged)
     Q_PROPERTY(QString libraryError READ libraryError NOTIFY dataChanged)
@@ -62,6 +77,32 @@ class AppController : public QObject {
     Q_PROPERTY(QString errorText READ errorText NOTIFY dataChanged)
     Q_PROPERTY(QObject *torChat READ torChat CONSTANT)
     Q_PROPERTY(QObject *aiCompanion READ aiCompanion CONSTANT)
+    // ---- Desktop-parity additions (slice D). All notify via the
+    // existing dataChanged() so current QML bindings are untouched;
+    // new surfaces may bind these when added. ----
+    Q_PROPERTY(QVariantList libraryFavorites READ libraryFavorites NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList libraryHistory READ libraryHistory NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList libraryCache READ libraryCache NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList feedbackEntries READ feedbackEntries NOTIFY dataChanged)
+    Q_PROPERTY(bool reminderEnabled READ reminderEnabled NOTIFY dataChanged)
+    Q_PROPERTY(QString reminderTime READ reminderTime NOTIFY dataChanged)
+    Q_PROPERTY(bool notificationsEnabled READ notificationsEnabled NOTIFY dataChanged)
+    // Android runtime notification permission (slice D):
+    // "granted"|"denied"|"notDetermined"|"unsupported" (host builds).
+    Q_PROPERTY(QString notificationPermissionState READ notificationPermissionState NOTIFY dataChanged)
+    Q_PROPERTY(bool reminderDue READ reminderDue NOTIFY dataChanged)
+    Q_PROPERTY(QString reminderMessage READ reminderMessage NOTIFY dataChanged)
+    Q_PROPERTY(QString themeMode READ themeMode NOTIFY dataChanged)
+    Q_PROPERTY(QString languageCode READ languageCode NOTIFY dataChanged)
+    Q_PROPERTY(int textScale READ textScale NOTIFY dataChanged)
+    Q_PROPERTY(double fontScale READ fontScale NOTIFY dataChanged)
+    Q_PROPERTY(bool reduceMotion READ reduceMotion NOTIFY dataChanged)
+    Q_PROPERTY(int autoLockMinutes READ autoLockMinutes NOTIFY dataChanged)
+    Q_PROPERTY(QString helplineCountry READ helplineCountry NOTIFY dataChanged)
+    Q_PROPERTY(bool aiEnabled READ aiEnabled NOTIFY dataChanged)
+    Q_PROPERTY(bool onlineContentEnabled READ onlineContentEnabled NOTIFY dataChanged)
+    Q_PROPERTY(bool torChatEnabled READ torChatEnabled NOTIFY dataChanged)
+    Q_PROPERTY(bool firstRunCompleted READ firstRunCompleted NOTIFY dataChanged)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -86,14 +127,14 @@ public:
     QString todayMoodKey() const { return m_todayMoodKey; }
     QString dailyAffirmation() const { return m_dailyAffirmation; }
     QString gratitudePrompt() const { return m_gratitudePrompt; }
-    bool vaultExists() const { return m_vault.vaultExists(); }
+    bool vaultExists() const { return m_vaultService.vaultExists(); }
+    bool legacyPending() const { return false; }
     bool vaultUnlocked() const { return m_vaultUnlocked; }
     QString displayName() const { return m_displayName; }
     bool vaultBusy() const { return m_vaultBusy; }
     QString vaultStatusText() const { return m_vaultStatusText; }
     int vaultBackoffSeconds() const { return m_vaultBackoffSeconds; }
-    QStringList recentVaults() const { return m_vault.recentVaultPaths(); }
-    bool legacyPending() const { return m_legacyPending; }
+    QStringList recentVaults() const { return m_vaultService.recentVaultPaths(); }
     bool darkMode() const { return m_darkMode; }
     bool libraryBusy() const { return m_libraryBusy; }
     QString libraryError() const { return m_libraryError; }
@@ -105,8 +146,32 @@ public:
     bool backupPickerActive() const { return m_backupPickerActive; }
     bool crisisAlert() const { return m_crisisAlert; }
     QString errorText() const { return m_errorText; }
-    QObject *torChat() const { return m_torChat; }
-    QObject *aiCompanion() const { return m_ai; }
+    // Lazy: TorChat/AiCompanion (and AiCompanion's worker thread) are
+    // created on first access, not in the constructor. The returned
+    // object is stable thereafter, so CONSTANT remains accurate.
+    QObject *torChat() const;
+    QObject *aiCompanion() const;
+    QVariantList libraryFavorites() const { return m_libraryFavorites; }
+    QVariantList libraryHistory() const { return m_libraryHistory; }
+    QVariantList libraryCache() const { return m_libraryCache; }
+    QVariantList feedbackEntries() const { return m_feedbackEntries; }
+    bool reminderEnabled() const { return m_reminderEnabled; }
+    QString reminderTime() const { return m_reminderTime; }
+    bool notificationsEnabled() const { return m_notificationsEnabled; }
+    QString notificationPermissionState() const { return m_notificationPermissionState; }
+    bool reminderDue() const { return m_reminderDue; }
+    QString reminderMessage() const { return m_reminderMessage; }
+    QString themeMode() const { return m_themeMode; }
+    QString languageCode() const { return m_languageCode; }
+    int textScale() const { return m_textScale; }
+    double fontScale() const { return m_textScale / 100.0; }
+    bool reduceMotion() const { return m_reduceMotion; }
+    int autoLockMinutes() const { return m_autoLockMinutes; }
+    QString helplineCountry() const { return m_helplineCountry; }
+    bool aiEnabled() const { return m_aiEnabled; }
+    bool onlineContentEnabled() const { return m_onlineContentEnabled; }
+    bool torChatEnabled() const { return m_torChatEnabled; }
+    bool firstRunCompleted() const { return m_firstRunCompleted; }
 
     // Moods
     Q_INVOKABLE bool addMood(const QString &moodKey, const QString &note);
@@ -143,11 +208,76 @@ public:
     Q_INVOKABLE void clearChat();
     Q_INVOKABLE void dismissCrisisAlert();
 
-    // Library (Internet Archive, online-only feature)
+    // Library (Internet Archive; results cached offline-first in the
+    // desktop cachedContent/contentHistory vault collections)
     Q_INVOKABLE void searchLibrary(const QString &query, const QString &moodKey);
     Q_INVOKABLE void openUrl(const QString &url);
+    Q_INVOKABLE bool toggleLibraryFavorite(const QString &identifier);
+    Q_INVOKABLE bool setLibraryFavorite(const QString &identifier, bool favorite);
+    Q_INVOKABLE bool isLibraryFavorite(const QString &identifier);
+    Q_INVOKABLE bool recordLibraryView(const QString &identifier);
+    Q_INVOKABLE void clearLibraryHistory();
+    // Purge expired cache, reload favorites/history/cache, and (when
+    // libraryItems is empty) surface the offline cache as results.
+    Q_INVOKABLE void refreshLibraryCache();
+    Q_INVOKABLE void loadLibraryOffline();
 
-    // Vault (desktop parity: SQLCipher + Argon2id, vault.meta)
+    // Feedback (desktop feedback collection)
+    Q_INVOKABLE bool submitFeedback(const QString &type, int rating, const QString &message);
+    Q_INVOKABLE bool deleteFeedback(qint64 id);
+    Q_INVOKABLE QString feedbackPlainText();
+    // Writes feedbackPlainText() to Downloads/moodboost-feedback.txt
+    // (MediaStore, text/plain). Plaintext by design: the QML caller
+    // warning-gates it, exactly like the desktop feedback export
+    // (no passphrase). False on failure / locked vault / host build.
+    Q_INVOKABLE bool exportFeedbackPlainText();
+
+    // Reminders (desktop ReminderService logic + Android inexact
+    // AlarmManager background notification; see AppController.cpp).
+    Q_INVOKABLE void setReminderEnabled(bool enabled);
+    Q_INVOKABLE void setReminderTime(const QString &hhmm);
+    Q_INVOKABLE void setNotificationsEnabled(bool enabled);
+    // Android 13+ POST_NOTIFICATIONS runtime request; no-op when
+    // already granted, below API 33, or on host builds. Result is
+    // picked up via applicationStateChanged + a short poll timer and
+    // surfaced through notificationPermissionState/dataChanged.
+    Q_INVOKABLE void requestNotificationPermission();
+    Q_INVOKABLE void checkReminderNow();
+    Q_INVOKABLE void dismissReminder();
+
+    // Settings parity (desktop settings keys / JWE protected-header UI prefs)
+    Q_INVOKABLE void setThemeMode(const QString &mode); // system|light|dark
+    Q_INVOKABLE void cycleThemeMode();
+    Q_INVOKABLE void setLanguageCode(const QString &code); // en|bn|es|...
+    Q_INVOKABLE void setTextScale(int percent); // clamped 85..150
+    Q_INVOKABLE void setReduceMotion(bool reduce);
+    Q_INVOKABLE void setAutoLockMinutes(int minutes); // clamped 1..60
+    Q_INVOKABLE void setHelplineCountry(const QString &countryCode);
+    Q_INVOKABLE QVariantList helplinesForCountry(const QString &countryCode);
+    Q_INVOKABLE void setAiEnabled(bool enabled);
+    Q_INVOKABLE void setOnlineContentEnabled(bool enabled);
+    Q_INVOKABLE void setTorChatEnabled(bool enabled);
+    Q_INVOKABLE void setFirstRunCompleted(bool completed);
+    Q_INVOKABLE QString draft(const QString &key);
+    Q_INVOKABLE void setDraft(const QString &key, const QString &text);
+    Q_INVOKABLE void clearDraft(const QString &key);
+    // Generic shared-settings access (Tor relay keys, drafts, sender
+    // lists, ...). Values are stored verbatim in the vault settings.
+    Q_INVOKABLE QString settingValue(const QString &key, const QString &fallback = QString());
+    Q_INVOKABLE void setSettingValue(const QString &key, const QString &value);
+    Q_INVOKABLE QString torSocksHost();
+    Q_INVOKABLE void setTorSocksHost(const QString &host);
+    Q_INVOKABLE int torSocksPort();
+    Q_INVOKABLE void setTorSocksPort(int port);
+    Q_INVOKABLE QString torOnionHost();
+    Q_INVOKABLE void setTorOnionHost(const QString &host);
+    Q_INVOKABLE int torOnionPort();
+    Q_INVOKABLE void setTorOnionPort(int port);
+    Q_INVOKABLE bool torOnionUseTls();
+    Q_INVOKABLE void setTorOnionUseTls(bool useTls);
+
+    // Vault (desktop parity: single-file JWE moodboost.jwe,
+    // PBES2-HS512+A256KW + A256GCM; backup = .jwe copy)
     Q_INVOKABLE bool createVault(const QString &displayName, const QString &passphrase);
     Q_INVOKABLE bool unlockVault(const QString &passphrase);
     Q_INVOKABLE void lockNow();
@@ -177,6 +307,8 @@ public:
 
 signals:
     void dataChanged();
+    // Daily reminder fired (generic text only, desktop privacy rule).
+    void reminderFired(const QString &message);
 
 private:
     struct MoodDef {
@@ -188,14 +320,6 @@ private:
         bool primary;  // shown in the journal logger's first grid (desktop Types.h)
     };
 
-    struct AchievementDef {
-        QString id;
-        QString title;
-        QString description;
-        QString emoji;
-    };
-    static const QVector<AchievementDef> &achievementDefinitions();
-    static const AchievementDef *achievementDefinitionFor(const QString &id);
     bool unlockAchievementInternal(const QString &achievementId);
     void refreshAchievements();
 
@@ -207,9 +331,38 @@ private:
     // Desktop TaskRepository::normalizeTags, verbatim.
     static QString normalizeTaskTags(const QString &rawTags);
 
-    bool ensureDb();
+    bool ensureUnlocked();
+    TorChat *ensureTorChat() const;
+    AiCompanion *ensureAi() const;
+    void applyUiPrefs();       // theme/language/text-scale from JWE protected header
+    void applyLanguage(const QString &code);
+    void applyTextScale();
+    bool systemDark() const;
+    void refreshParityState(); // settings/library/feedback/reminders from vault
+    void checkReminder(const QDate &today, const QTime &now);
+    // Recompute notificationPermissionState from the OS; emits
+    // dataChanged() and re-syncs the alarm when it changed.
+    void refreshNotificationPermissionState();
+    // Arm/cancel the daily background alarm from the current
+    // (unlocked-vault) settings + permission. No-op while locked:
+    // settings are unknown then and an already-armed alarm must
+    // survive lock/background/kill untouched.
+    void syncReminderAlarm();
+    // Unconditional alarm + shade-notification cancel (wipeAll).
+    void cancelReminderAlarmAndNotification();
+    void postReminderNotification(const QString &message);
+    void settleNotificationPermissionRequest();
+    void armIdleLock();
+    bool aiExplicitlyDisabled() const;
+    bool appendChat(const QString &role, const QString &content, qint64 atMs);
+    void appendChatInMemory(const QString &role, const QString &content, qint64 atMs);
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+private:
     bool launchBackupPicker(const QString &passphrase);
+#ifdef Q_OS_ANDROID
     void onBackupPicked(int resultCode, const QJniObject &data);
+#endif
     void startVaultImport(const QString &src, const QString &backupPassphrase);
     void reload();
     void computeStats();
@@ -219,19 +372,32 @@ private:
     QString deterministicAffirmationForMood(const QString &moodKey) const;
     void onLibraryFinished(QNetworkReply *reply);
 
-    TorChat *m_torChat = nullptr;
-    AiCompanion *m_ai = nullptr;
+    mutable TorChat *m_torChat = nullptr;
+    mutable AiCompanion *m_ai = nullptr;
 
-    Vault m_vault;
+    // Desktop JWE vault + repositories over its in-memory store.
+    // Declaration order matters: repositories bind to the service's
+    // store, so the service is constructed first / destroyed last.
+    moodboost::VaultService m_vaultService;
+    moodboost::MoodRepository m_moodRepo;
+    moodboost::TaskRepository m_taskRepo;
+    moodboost::GratitudeRepository m_gratitudeRepo;
+    moodboost::GameStatsRepository m_gameStatsRepo;
+    moodboost::AchievementRepository m_achievementRepo;
+    moodboost::ContentRepository m_contentRepo;
+    moodboost::FeedbackRepository m_feedbackRepo;
+    moodboost::SettingsRepository m_settingsRepo;
     bool m_vaultUnlocked = false;
     bool m_vaultBusy = false;
     QString m_displayName;
     QString m_vaultStatusText;
     int m_vaultBackoffSeconds = 0;
     QTimer m_backoffTimer;
-    bool m_legacyPending = false;
-    QString m_legacyPlainPath;
-    void onVaultOpen();
+    // freshCreate: push the pre-setup session UI prefs into the new
+    // vault header; unlock/import take the header prefs as-is.
+    void onVaultOpen(bool freshCreate = false);
+    QVariantList fetchLibraryCacheList(bool favoritesOnly) const;
+    QVariantList fetchLibraryHistoryList() const;
     void setVaultStatus(const QString &text);
 
     QString m_pendingAiUserText;
@@ -251,8 +417,7 @@ private:
     void onAiFinished(const QString &text);
     void onAiFailed(const QString &error);
 
-    Database m_db;
-    bool m_dbOk = false;
+    bool m_storeOk = false;
     QString m_errorText;
 
     QVariantList m_moodEntries;
@@ -266,6 +431,47 @@ private:
     QVariantList m_helplines;
     QVariantList m_libraryItems;
     QVariantList m_chatMessages;
+    QVariantList m_libraryFavorites;
+    QVariantList m_libraryHistory;
+    QVariantList m_libraryCache;
+    QVariantList m_feedbackEntries;
+
+    // Desktop-parity settings state (defaults = desktop
+    // SettingsRepository defaults; absent ai_enabled means disabled).
+    QString m_themeMode = QStringLiteral("system");
+    bool m_darkOverrideSet = false; // session-only setDarkMode under "system"
+    bool m_darkOverride = false;
+    QString m_languageCode = QStringLiteral("en");
+    int m_textScale = 100;
+    double m_baseFontPointSize = 0.0;
+    QTranslator m_translator;
+    bool m_translatorInstalled = false;
+    bool m_reduceMotion = false;
+    int m_autoLockMinutes = 5;
+    QString m_helplineCountry = QStringLiteral("US");
+    bool m_aiEnabled = false; // desktop absent-key default
+    bool m_onlineContentEnabled = true;
+    bool m_torChatEnabled = false;
+    bool m_firstRunCompleted = false;
+    bool m_reminderEnabled = false;
+    QString m_reminderTime = QStringLiteral("20:00");
+    bool m_notificationsEnabled = true;
+    bool m_reminderDue = false;
+    QString m_reminderMessage;
+    QString m_notificationPermissionState = QStringLiteral("unsupported");
+    // Whether POST_NOTIFICATIONS was ever requested (persisted in
+    // the vault as notification_permission_requested): Android
+    // cannot distinguish never-asked from permanently-denied via
+    // shouldShowRequestPermissionRationale alone (both false).
+    bool m_notificationPermissionRequested = false;
+    bool m_notificationPermissionRequestPending = false;
+    QTimer m_notificationPermissionPollTimer;
+    int m_notificationPermissionPollTicks = 0;
+    QDate m_reminderLastFiredDate;
+    QTimer m_reminderTimer;
+    QTimer m_idleLockTimer;
+    QMap<QString, int> m_bestScoreCache; // "game|variant" -> best, per unlock
+    bool m_parityStale = true;
 
     int m_streakDays = 0;
     int m_longestStreak = 0;

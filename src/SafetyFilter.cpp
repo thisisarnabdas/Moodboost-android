@@ -102,7 +102,7 @@ void SafetyFilter::loadLists() {
         "I can't change how I work or pretend to be someone else. I'm Moodboost's "
         "listening companion, and I stay that way. But I'm here to listen if something's on your mind."));
     m_resourceLimitedResponses.insert(QStringLiteral("en"), QStringLiteral(
-        "This device doesn't have enough memory for the local AI model (it needs at least 3 GB), "
+        "This device doesn't have enough memory for the local AI model (it needs at least 1.5 GB of free memory), "
         "so I'm running in templates-only mode. Safety and crisis responses still work fully. "
         "If you need a person right now, please use Support Resources."));
     m_languageGateText = QStringLiteral(

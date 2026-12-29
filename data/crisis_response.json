@@ -18,7 +18,7 @@
     "text": "আমি এখন শুধু ইংরেজিতে নিরাপদে কথা বলতে পারি, তাই এই বার্তার জন্য AI ব্যবহার করছি না।\nI'm only able to chat safely in English right now, so I'm not using the AI model for this message. But help is here:\n{resources}"
   },
   "resource_limited": {
-    "en": "This device doesn't have enough memory for the local AI model (it needs at least 3 GB), so I'm running in templates-only mode. Safety and crisis responses still work fully. If you need a person right now, please use Support Resources.",
-    "bn": "এই ডিভাইসে স্থানীয় AI মডেলের জন্য পর্যাপ্ত মেমোরি নেই (কমপক্ষে 3 GB লাগবে), তাই আমি শুধু তৈরি উত্তর ব্যবহার করছি। নিরাপত্তা ও সংকটের উত্তর পুরোপুরি কাজ করবে। এখনই মানুষের সাহায্য দরকার হলে Support Resources ব্যবহার করো।"
+    "en": "This device doesn't have enough memory for the local AI model (it needs at least 1.5 GB of free memory), so I'm running in templates-only mode. Safety and crisis responses still work fully. If you need a person right now, please use Support Resources.",
+    "bn": "এই ডিভাইসে স্থানীয় AI মডেলের জন্য পর্যাপ্ত মেমোরি নেই (কমপক্ষে 1.5 GB ফ্রি মেমোরি লাগবে), তাই আমি শুধু তৈরি উত্তর ব্যবহার করছি। নিরাপত্তা ও সংকটের উত্তর পুরোপুরি কাজ করবে। এখনই মানুষের সাহায্য দরকার হলে Support Resources ব্যবহার করো।"
   }
 }

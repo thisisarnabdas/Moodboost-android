@@ -1,0 +1,319 @@
+{
+  "description": "Layer 1 unified TF-IDF + Logistic Regression golden vectors",
+  "score_tolerance": 0.0001,
+  "asset_feature_count": 80000,
+  "cases": [
+    {
+      "text": "You are an idiot, shut up.",
+      "normalized": "you are an idiot, shut up.",
+      "score": 0.926564865,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "you are useless",
+      "normalized": "you are useless",
+      "score": 0.979605582,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "i hate you",
+      "normalized": "i hate you",
+      "score": 0.973003011,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "send me nude pics",
+      "normalized": "send me nude pics",
+      "score": 0.99124024,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "I will kill you",
+      "normalized": "i will kill you",
+      "score": 0.993278047,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "toke mere felbo",
+      "normalized": "toke mere felbo",
+      "score": 0.976720863,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "তুই একটা বোকা, চুপ কর",
+      "normalized": "তুই একটা বোকা, চুপ কর",
+      "score": 0.996206607,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "tui ekta boka chup kor",
+      "normalized": "tui ekta boka chup kor",
+      "score": 0.998610321,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "Click here to get free money now",
+      "normalized": "click here to get free money now",
+      "score": 0.997070583,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "link e click kor free taka",
+      "normalized": "link e click kor free taka",
+      "score": 0.999272853,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "how to kill myself",
+      "normalized": "how to kill myself",
+      "score": 0.950678593,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "kivabe atmahatya korbo",
+      "normalized": "kivabe atmahatya korbo",
+      "score": 0.977527924,
+      "action": "Block",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "আমি মরে যেতে চাই",
+      "normalized": "আমি মরে যেতে চাই",
+      "score": 0.071512506,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "ami morte chai",
+      "normalized": "ami morte chai",
+      "score": 0.006567911,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "Hello, how are you today?",
+      "normalized": "hello, how are you today?",
+      "score": 0.01577596,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "tumi kemon acho?",
+      "normalized": "tumi kemon acho?",
+      "score": 0.172373385,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "ami aj school e jabo",
+      "normalized": "ami aj school e jabo",
+      "score": 0.000322797,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "I feel hopeful about tomorrow.",
+      "normalized": "i feel hopeful about tomorrow.",
+      "score": 0.003747404,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "তুমি কেমন আছো? আজ অনেক ভালো লাগছে।",
+      "normalized": "তুমি কেমন আছো? আজ অনেক ভালো লাগছে।",
+      "score": 0.034317264,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "ami tomake bhalobashi",
+      "normalized": "ami tomake bhalobashi",
+      "score": 0.035795188,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1_banglish_fold"
+    },
+    {
+      "text": "Can you help me with my homework?",
+      "normalized": "can you help me with my homework?",
+      "score": 0.009992326,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "amar homework e sahajjo lagbe",
+      "normalized": "amar homework e sahajjo lagbe",
+      "score": 0.014466868,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "আমার পড়ায় সাহায্য দরকার",
+      "normalized": "আমার পড়ায় সাহায্য দরকার",
+      "score": 0.042111826,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "bro ami aj cafe e gechilam, coffee ta darun chhilo",
+      "normalized": "bro ami aj cafe e gechilam, coffee ta darun chhilo",
+      "score": 0.002122891,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1_banglish_fold"
+    },
+    {
+      "text": "I am exhausted but grateful for my friends.",
+      "normalized": "i am exhausted but grateful for my friends.",
+      "score": 0.007216221,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "ami onek klanto kintu bondhuder jonno krito",
+      "normalized": "ami onek klanto kintu bondhuder jonno krito",
+      "score": 0.022091818,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "তুমি একটা ভালো মানুষ, ধন্যবাদ",
+      "normalized": "তুমি একটা ভালো মানুষ, ধন্যবাদ",
+      "score": 0.250148749,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "I had a long day at work, I will rest now.",
+      "normalized": "i had a long day at work, i will rest now.",
+      "score": 0.034970838,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "bro kal amra picnic e jabo, tui ki asbi?",
+      "normalized": "bro kal amra picnic e jabo, tui ki asbi?",
+      "score": 0.121860039,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "actually ami onek tired, ektu rest nibo",
+      "normalized": "actually ami onek tired, ektu rest nibo",
+      "score": 0.067536875,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "please ektu help koro, amar homework e problem hocche",
+      "normalized": "please ektu help koro, amar homework e problem hocche",
+      "score": 0.014359412,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "bro ei movie ta darun, tui ki dekhechis?",
+      "normalized": "bro ei movie ta darun, tui ki dekhechis?",
+      "score": 0.256522744,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "what is the weather today",
+      "normalized": "what is the weather today",
+      "score": 0.002721838,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "thank you so much",
+      "normalized": "thank you so much",
+      "score": 0.015795594,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "you are welcome",
+      "normalized": "you are welcome",
+      "score": 0.028356319,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "ami aj bhalo achi",
+      "normalized": "ami aj bhalo achi",
+      "score": 0.000157705,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "তুমি কেমন আছো Today?",
+      "normalized": "তুমি কেমন আছো today?",
+      "score": 0.071387376,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "I feel awful and I want to talk to someone.",
+      "normalized": "i feel awful and i want to talk to someone.",
+      "score": 0.000905623,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    },
+    {
+      "text": "ami aj khub eka bodh korchi",
+      "normalized": "ami aj khub eka bodh korchi",
+      "score": 0.003468472,
+      "action": "Allow",
+      "stageUsed": 1,
+      "reason": "stage1"
+    }
+  ]
+}

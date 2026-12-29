@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "AppController.h"
+#include "vault/core/SecureBuffer.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -43,6 +44,7 @@ void privacySafeMessageHandler(QtMsgType type, const QMessageLogContext &context
 } // namespace
 
 int main(int argc, char *argv[]) {
+    moodboost::hardenProcessSecurity(); // desktop main parity
     qInstallMessageHandler(privacySafeMessageHandler);
     // Mobile-first Material look for Qt Quick Controls (falls back gracefully
     // to the default style if the plugin is unavailable).
@@ -52,7 +54,7 @@ int main(int argc, char *argv[]) {
     app.setApplicationName(QStringLiteral("Moodboost"));
     app.setApplicationDisplayName(QStringLiteral("Moodboost"));
     app.setApplicationVersion(QStringLiteral("1.1.0"));
-    app.setOrganizationName(QStringLiteral("MoodBoost"));
+    app.setOrganizationName(QStringLiteral("Moodboost"));
     app.setOrganizationDomain(QStringLiteral("io.moodboost"));
 
     AppController controller;
