@@ -7,8 +7,8 @@
 // per-language thresholds, distress protection; Stage 2 removed in 1.1.0).
 #define CHATGUARD_VERSION_MAJOR 1
 #define CHATGUARD_VERSION_MINOR 1
-#define CHATGUARD_VERSION_PATCH 0
-#define CHATGUARD_VERSION "1.1.0"
+#define CHATGUARD_VERSION_PATCH 1
+#define CHATGUARD_VERSION "1.1.1"
 #define CHATGUARD_MODEL_SHA256 \
     "b841ec71cc9f7eee6ec0c97685c85293bb0671a023ff4110c24683b3e4a9cfd4"
 #define CHATGUARD_MODEL_SIZE_BYTES 1280072

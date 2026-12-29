@@ -2,7 +2,7 @@
 # ChatGuard Stage 1 moderation core. Works stand-alone or via add_subdirectory().
 # Canonical pluggable tree: drop in as a host's moderation/ directory.
 # See INTEGRATION.md. Do not fork per-host copies; fix here and re-sync.
-set(CHATGUARD_VERSION "1.1.0")
+set(CHATGUARD_VERSION "1.1.1")
 set(CHATGUARD_MODEL_SHA256 "b841ec71cc9f7eee6ec0c97685c85293bb0671a023ff4110c24683b3e4a9cfd4")
 
 cmake_minimum_required(VERSION 3.21)

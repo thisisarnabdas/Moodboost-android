@@ -286,7 +286,7 @@ set, see `eval/RESULTS.md`): block recall 0.804 → 0.863, block FPR
 
 ## Pluggable integration
 
-This tree is the canonical ChatGuard module (version 1.1.0) for Moodboost
+This tree is the canonical ChatGuard module (version 1.1.1) for Moodboost
 desktop and Android. Hosts embed it as `moderation/` and never fork it:
 improvements land here, then sync into each host with
 `python3 scripts/sync_to_project.py --project /path/to/host`.

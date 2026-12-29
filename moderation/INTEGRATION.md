@@ -67,7 +67,7 @@ Hosts never carry forked ChatGuard edits.
    ```
    Expected: identical hash
    `b841ec71cc9f7eee6ec0c97685c85293bb0671a023ff4110c24683b3e4a9cfd4`
-   for version 1.1.0 (future versions: hash in the header wins).
+   for version 1.1.1 (future versions: hash in the header wins).
    On Windows use `Get-FileHash assets\chatguard_stage1.bin`.
 2. Dry-run the sync and read the full report:
    ```sh

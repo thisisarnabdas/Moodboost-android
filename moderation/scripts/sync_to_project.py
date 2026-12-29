@@ -42,7 +42,7 @@ def collect(src: Path, profile: str):
             out[rel] = p
         else:
             for f in sorted(p.rglob("*")):
-                rel = str(f.relative_to(src))
+                rel = f.relative_to(src).as_posix()
                 if profile == "android" and (
                         rel in ANDROID_EXCLUDE
                         or any(rel.startswith(e + "/") for e in ANDROID_EXCLUDE)):
@@ -96,7 +96,7 @@ def main() -> int:
     if dest.exists():
         for f in sorted(dest.rglob("*")):
             if f.is_file() and not (set(f.parts) & SKIP_NAMES):
-                rel = str(f.relative_to(dest))
+                rel = f.relative_to(dest).as_posix()
                 if rel not in files and rel != MANIFEST and rel not in removed:
                     stale.append(rel)
 
