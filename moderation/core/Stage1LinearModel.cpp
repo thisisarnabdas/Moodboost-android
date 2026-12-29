@@ -15,7 +15,7 @@ namespace moodboost::chatguard {
 
 namespace {
 
-constexpr std::size_t kHeaderReservedOffset = 44;
+constexpr std::size_t kHeaderReservedOffset = 56;
 
 bool isAsciiWhitespace(char ch) noexcept
 {
@@ -103,29 +103,6 @@ double sigmoid(double value) noexcept
     return z / (1.0 + z);
 }
 
-template <typename T>
-std::optional<T> readValueAt(std::span<const std::byte> data, std::size_t offset);
-
-template <>
-std::optional<std::uint16_t> readValueAt<std::uint16_t>(std::span<const std::byte> data,
-                                                         std::size_t offset)
-{
-    return readU16LE(data, offset);
-}
-
-template <>
-std::optional<std::uint32_t> readValueAt<std::uint32_t>(std::span<const std::byte> data,
-                                                         std::size_t offset)
-{
-    return readU32LE(data, offset);
-}
-
-template <>
-std::optional<float> readValueAt<float>(std::span<const std::byte> data, std::size_t offset)
-{
-    return readF32LE(data, offset);
-}
-
 } // namespace
 
 std::expected<Stage1LinearModel, LoadError>
@@ -150,16 +127,18 @@ Stage1LinearModel::loadFromBytes(std::span<const std::byte> data)
 
     const auto featureCount = readU32LE(data, 8);
     const auto bias = readF32LE(data, 16);
-    const auto thresholdNudge = readF32LE(data, 20);
-    const auto thresholdBlock = readF32LE(data, 24);
-    const auto stage2Low = readF32LE(data, 28);
-    const auto stage2High = readF32LE(data, 32);
-    const auto idfScale = readF32LE(data, 36);
-    const auto weightScale = readF32LE(data, 40);
-    const auto reserved = readU32LE(data, kHeaderReservedOffset);
-    if (!featureCount.has_value() || !bias.has_value() || !thresholdNudge.has_value()
-        || !thresholdBlock.has_value() || !stage2Low.has_value() || !stage2High.has_value()
-        || !idfScale.has_value() || !weightScale.has_value() || !reserved.has_value()) {
+    const auto grayZoneLow = readF32LE(data, 20);
+    const auto idfScale = readF32LE(data, 24);
+    const auto weightScale = readF32LE(data, 28);
+    const auto reserved = readU64LE(data, kHeaderReservedOffset);
+    std::array<std::optional<float>, 6> thresholdValues;
+    for (std::size_t i = 0; i < thresholdValues.size(); ++i) {
+        thresholdValues[i] = readF32LE(data, 32 + 4 * i);
+    }
+    if (!featureCount.has_value() || !bias.has_value() || !grayZoneLow.has_value()
+        || !idfScale.has_value() || !weightScale.has_value() || !reserved.has_value()
+        || !std::ranges::all_of(thresholdValues,
+                                [](const auto& v) { return v.has_value(); })) {
         return std::unexpected(LoadError::TruncatedFile);
     }
 
@@ -170,12 +149,12 @@ Stage1LinearModel::loadFromBytes(std::span<const std::byte> data)
     config.wordMinN = std::to_integer<std::uint8_t>(data[14]);
     config.wordMaxN = std::to_integer<std::uint8_t>(data[15]);
     config.bias = *bias;
-    config.thresholdNudge = *thresholdNudge;
-    config.thresholdBlock = *thresholdBlock;
-    config.stage2Low = *stage2Low;
-    config.stage2High = *stage2High;
+    config.grayZoneLow = *grayZoneLow;
     config.idfScale = *idfScale;
     config.weightScale = *weightScale;
+    for (std::size_t i = 0; i < config.thresholds.size(); ++i) {
+        config.thresholds[i] = {*thresholdValues[2 * i], *thresholdValues[2 * i + 1]};
+    }
 
     if (config.featureCount == 0 || config.featureCount > kMaxFeatureCount
         || *reserved != 0) {
@@ -185,17 +164,17 @@ Stage1LinearModel::loadFromBytes(std::span<const std::byte> data)
         || config.wordMinN == 0 || config.wordMinN > config.wordMaxN || config.wordMaxN > 2) {
         return std::unexpected(LoadError::UnsupportedVersion);
     }
-    if (!isFinite(config.bias) || !isFinite(config.thresholdNudge)
-        || !isFinite(config.thresholdBlock) || !isFinite(config.stage2Low)
-        || !isFinite(config.stage2High) || !isFinite(config.idfScale)
-        || !isFinite(config.weightScale)) {
+    if (!isFinite(config.bias) || !isFinite(config.grayZoneLow)
+        || !isFinite(config.idfScale) || !isFinite(config.weightScale)
+        || !std::ranges::all_of(config.thresholds, [](const LanguageThresholds& t) {
+               return isFinite(t.nudge) && isFinite(t.block);
+           })) {
         return std::unexpected(LoadError::UnsupportedVersion);
     }
-    if (config.thresholdNudge < 0.0F || config.thresholdNudge > 1.0F
-        || config.thresholdBlock < 0.0F || config.thresholdBlock > 1.0F
-        || config.thresholdNudge > config.thresholdBlock
-        || config.stage2Low < 0.0F || config.stage2High > 1.0F
-        || config.stage2Low > config.stage2High
+    if (config.grayZoneLow < 0.0F || config.grayZoneLow > 1.0F
+        || !std::ranges::all_of(config.thresholds, [](const LanguageThresholds& t) {
+               return t.nudge >= 0.0F && t.nudge <= t.block && t.block <= 1.0F;
+           })
         || config.idfScale <= 0.0F || config.weightScale < 0.0F) {
         return std::unexpected(LoadError::UnsupportedVersion);
     }
@@ -373,7 +352,7 @@ float Stage1LinearModel::predictProbability(const QString& normalizedText)
     m_utf8Scratch.reserve(static_cast<std::size_t>(normalizedText.size()) * 3);
     for (qsizetype i = 0; i < normalizedText.size(); ++i) {
         const ushort u = normalizedText.at(i).unicode();
-        char bytes[4];
+        char bytes[4]{};
         std::size_t len = 0;
         if (QChar::isHighSurrogate(u)) {
             if (i + 1 < normalizedText.size()

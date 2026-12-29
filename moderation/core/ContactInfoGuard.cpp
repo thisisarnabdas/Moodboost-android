@@ -225,7 +225,8 @@ bool wordDigitSequenceIsPhone(const QString& text)
         if (seq.size() < 7) {
             return false;
         }
-        if (isPhoneDigits(seq, false)) {
+        if (isPhoneDigits(seq, false)
+            || isPhoneDigits(QStringLiteral("880") + seq, false)) {
             return true;
         }
         return seq.size() <= 15 && hasContextBefore(tokens, seqStart);

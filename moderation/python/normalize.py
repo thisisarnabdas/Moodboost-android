@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Layer 0 text normalizer shared by training, export, and golden tests.
 
-This file is the Python reference for moderation/core/Normalizer.cpp. Every
+This file is the Python reference for core/Normalizer.cpp. Every
 step and regex below must stay in lockstep with the C++ implementation.
 """
 
@@ -36,10 +36,11 @@ _STRIPPED_CONTROLS = frozenset(
 _ZWJ_ZWNJ = frozenset({0x200C, 0x200D})
 _BENGALI_VIRAMA = 0x09CD
 
-_URL_RE = re.compile(r"(?:https?://|www\.)\S+")
+# C++ QRegularExpression uses ASCII-only \S/\d (no UseUnicodePropertiesOption).
+_URL_RE = re.compile(r"(?:https?://|www\.)\S+", re.ASCII)
 _EMAIL_RE = re.compile(r"[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}")
 _HANDLE_RE = re.compile(r"(?<![a-z0-9_])@[a-z0-9_]+")
-_PHONE_RE = re.compile(r"(?<!\d)\+?\d{8,}(?!\d)")
+_PHONE_RE = re.compile(r"(?<!\d)\+?\d{8,}(?!\d)", re.ASCII)
 
 
 def normalize_text(text: str) -> str:
@@ -130,11 +131,25 @@ def _leet_view(normalized: str) -> str:
     prices, years, and 'hello!' are untouched."""
     out_tokens = []
     for token in normalized.split(" "):
-        if any("a" <= ch <= "z" for ch in token):
-            token = "".join(_LEET.get(ch, ch) for ch in token)
-            # '!' is leet for 'i' only between letters/digits: id!ot, not hello!
-            token = re.sub(r"(?<=[a-z0-9])!(?=[a-z0-9])", "i", token)
-        out_tokens.append(token)
+        if not any("a" <= ch <= "z" for ch in token):
+            out_tokens.append(token)
+            continue
+        # Single pass over the original token (mirroring C++ leetView): '!' is
+        # leet for 'i' only between original letters/digits, so id!ot folds but
+        # hello! and a!@b do not.
+        chars: list[str] = []
+        for i, ch in enumerate(token):
+            if (
+                ch == "!"
+                and i > 0
+                and i + 1 < len(token)
+                and (("a" <= token[i - 1] <= "z") or ("0" <= token[i - 1] <= "9"))
+                and (("a" <= token[i + 1] <= "z") or ("0" <= token[i + 1] <= "9"))
+            ):
+                chars.append("i")
+            else:
+                chars.append(_LEET.get(ch, ch))
+        out_tokens.append("".join(chars))
     return " ".join(out_tokens)
 
 

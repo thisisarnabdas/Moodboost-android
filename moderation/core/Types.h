@@ -23,6 +23,13 @@ enum class LoadError : std::uint8_t {
     ChecksumMismatch
 };
 
+/// Detected message language; selects per-language thresholds.
+enum class Language : std::uint8_t {
+    English = 0,
+    Bangla = 1,
+    Banglish = 2
+};
+
 /// Final policy action produced by the moderation engine.
 enum class Action : std::uint8_t {
     Allow = 0,
@@ -33,7 +40,6 @@ enum class Action : std::uint8_t {
 /// `ModerationResult::stageUsed` values.
 inline constexpr std::uint8_t kStageFastRules = 0;
 inline constexpr std::uint8_t kStageLinear = 1;
-inline constexpr std::uint8_t kStageNeural = 2;
 
 /// Stable explanation strings produced by the engine.
 inline constexpr auto kReasonEmpty = "empty";
@@ -42,7 +48,7 @@ inline constexpr auto kReasonBlocklist = "blocklist";
 inline constexpr auto kReasonStage1 = "stage1";
 inline constexpr auto kReasonStage1Evasion = "stage1_evasion";
 inline constexpr auto kReasonStage1BanglishFold = "stage1_banglish_fold";
-inline constexpr auto kReasonStage2 = "stage2";
+inline constexpr auto kReasonDistressProtection = "distress_protection";
 inline constexpr auto kReasonContactLink = "contact_link";
 inline constexpr auto kReasonContactPhone = "contact_phone";
 inline constexpr auto kReasonContactEmail = "contact_email";

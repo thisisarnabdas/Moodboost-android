@@ -1,50 +1,62 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# ChatGuard Stage 1 moderation core (Android port). Works stand-alone or
-# via add_subdirectory() from the Android app CMakeLists.
-#
-# Android differences from the desktop moderation/CMakeLists.txt:
-#  - QtCore only (no Qml/Quick): the core has no Q_OBJECT; TorChat calls it
-#    directly, there is no ChatModerator QML adapter and no ModerationBanner.
-#  - No Stage 2 / ONNX option, sources, or runtime dependency at all.
-#  - Hidden visibility + PIC + function/data sections set here (not only via
-#    the desktop size-policy helper) so the static lib dead-strips cleanly
-#    into the Android app .so on cheap devices.
-# Coordinator wiring (app CMakeLists): add_subdirectory(moderation) BEFORE
-# the app target, then target_link_libraries(<app> PRIVATE Moodboost::ChatGuard).
-# That also links the chatguard_resources OBJECT library (INTERFACE), which
-# embeds assets/chatguard_stage1.bin as :/moderation/chatguard_stage1.bin.
-# Fallback if the coordinator prefers to own resources: drop the OBJECT lib
-# below and qt_add_resources(<app> ... PREFIX "/moderation" BASE
-# "moderation/assets" OPTIONS --threshold 10 FILES
-# moderation/assets/chatguard_stage1.bin) -- TorChat only needs the
-# :/moderation/chatguard_stage1.bin resource path to exist.
+# ChatGuard Stage 1 moderation core. Works stand-alone or via add_subdirectory().
+# Canonical pluggable tree: drop in as a host's moderation/ directory.
+# See INTEGRATION.md. Do not fork per-host copies; fix here and re-sync.
+set(CHATGUARD_VERSION "1.1.0")
+set(CHATGUARD_MODEL_SHA256 "b841ec71cc9f7eee6ec0c97685c85293bb0671a023ff4110c24683b3e4a9cfd4")
 
 cmake_minimum_required(VERSION 3.21)
 
+if(TARGET chatguard_moderation)
+    return() # already included by host; double-inclusion guard
+endif()
+
 if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-    project(chatguard_moderation LANGUAGES CXX)
+    project(chatguard_moderation VERSION ${CHATGUARD_VERSION} LANGUAGES CXX)
     set(CMAKE_AUTOMOC ON)
     enable_testing()
 endif()
 
-# Exact Qt to match the desktop/Android 6.12.0 pin. Test is only needed for
-# tst_moderation; request it lazily below so app builds stay Core-only.
-find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Core)
-
+# QML adapter (ChatModerator/ModerationBanner): desktop/standalone default ON,
+# Android core-only default OFF. Hosts need not set this; ANDROID auto-detects.
+# Auto core-only when Android, or when the synced profile excluded qml/
+# (Android sync profile ships no qml/ adapter).
+if(ANDROID OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/qml/ChatModerator.h")
+    set(_chatguard_qml_default OFF)
+else()
+    set(_chatguard_qml_default ON)
+endif()
+option(CHATGUARD_BUILD_QML_ADAPTER "Build ChatModerator QML adapter" ${_chatguard_qml_default})
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/qml/ChatModerator.h")
+    set(CHATGUARD_BUILD_QML_ADAPTER OFF CACHE BOOL "" FORCE)
+endif()
 # Standalone builds default to building the test; in-tree builds follow the root.
 if(DEFINED MOODBOOST_BUILD_TESTS)
     set(_chatguard_tests_default ${MOODBOOST_BUILD_TESTS})
+elseif(DEFINED BUILD_TESTING)
+    set(_chatguard_tests_default ${BUILD_TESTING})
 else()
     set(_chatguard_tests_default ON)
 endif()
 option(CHATGUARD_BUILD_TESTS "Build tst_moderation" ${_chatguard_tests_default})
 
-# Shared size policy when building inside a tree that provides it; the
-# explicit flags in chatguard_harden_target() cover Android either way.
+set(_chatguard_qt_components Core)
+if(CHATGUARD_BUILD_QML_ADAPTER)
+    list(APPEND _chatguard_qt_components Qml Quick)
+endif()
+if(CHATGUARD_BUILD_TESTS)
+    list(APPEND _chatguard_qt_components Test)
+endif()
+find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS ${_chatguard_qt_components})
+
+# Shared size policy (function/data sections + linker dead-strip, hidden
+# visibility) when building inside the Moodboost tree; a stand-alone copy of
+# this directory simply skips it.
 if(NOT COMMAND moodboost_apply_size_policy
         AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/MoodboostCompiler.cmake")
     include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/MoodboostCompiler.cmake")
 endif()
+
 
 function(chatguard_harden_target target)
     target_compile_features(${target} PUBLIC cxx_std_23)
@@ -74,9 +86,20 @@ function(chatguard_harden_target target)
             "$<$<COMPILE_LANGUAGE:CXX>:-fdata-sections>"
         )
     endif()
+    if(MOODBOOST_ENABLE_PCH)
+        get_target_property(_cg_type ${target} TYPE)
+        if(NOT _cg_type STREQUAL "OBJECT_LIBRARY")
+            target_precompile_headers(${target} PRIVATE
+                <QObject>
+                <QString>
+                <QVector>
+            )
+        endif()
+    endif()
 endfunction()
 
-add_library(chatguard_moderation STATIC
+set(_chatguard_sources
+    core/ChatGuardVersion.h
     core/Types.h
     core/Normalizer.h
     core/Normalizer.cpp
@@ -89,24 +112,30 @@ add_library(chatguard_moderation STATIC
     core/ModerationEngine.h
     core/ModerationEngine.cpp
 )
+add_library(chatguard_moderation STATIC ${_chatguard_sources})
 add_library(Moodboost::ChatGuard ALIAS chatguard_moderation)
-# PIC: linked into the shared Android app library. AUTOMOC OFF: the core
-# headers declare no Q_OBJECT.
-set_target_properties(chatguard_moderation PROPERTIES AUTOMOC OFF)
+add_library(ChatGuard::ChatGuard ALIAS chatguard_moderation)
+# PIC: linked into the SHARED moodboost_qml_module. AUTOMOC OFF: the core
+# headers declare no Q_OBJECT (only qml/ChatModerator.h does, compiled by
+# the QML module).
+set_target_properties(chatguard_moderation PROPERTIES
+    POSITION_INDEPENDENT_CODE ON AUTOMOC OFF)
 chatguard_harden_target(chatguard_moderation)
 target_include_directories(chatguard_moderation PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(chatguard_moderation PUBLIC Qt6::Core)
-# Kept (always 0) so any shared code/tests testing the macro still compile.
-target_compile_definitions(chatguard_moderation PUBLIC CHATGUARD_ENABLE_STAGE2=0)
+target_compile_definitions(chatguard_moderation PUBLIC
+    CHATGUARD_VERSION="${CHATGUARD_VERSION}"
+)
 
 # Bundle assets/chatguard_stage1.bin as :/moderation/chatguard_stage1.bin.
 add_library(chatguard_resources OBJECT)
-set_target_properties(chatguard_resources PROPERTIES AUTOMOC OFF)
+set_target_properties(chatguard_resources PROPERTIES
+    POSITION_INDEPENDENT_CODE ON AUTOMOC OFF)
 chatguard_harden_target(chatguard_resources)
 target_link_libraries(chatguard_resources PRIVATE Qt6::Core)
 # rcc default threshold (70) only compresses when >70% is saved, so the
-# 1,280,056 B Stage 1 asset would be embedded raw. --threshold 10 stores it
-# zstd-compressed (desktop measured 898,290 B); Qt decompresses transparently.
+# Stage 1 asset was embedded raw. --threshold 10 stores it
+# zstd-compressed; Qt decompresses transparently.
 qt_add_resources(chatguard_resources "chatguard_assets"
     PREFIX "/moderation"
     BASE "assets"
@@ -116,8 +145,29 @@ qt_add_resources(chatguard_resources "chatguard_assets"
 )
 target_sources(chatguard_moderation INTERFACE $<TARGET_OBJECTS:chatguard_resources>)
 
-if(CHATGUARD_BUILD_TESTS)
-    find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Test)
+
+# QML adapter owned by the moderation module; compiled into the Moodboost QML
+# module so QML_ELEMENT registration participates in its type registry.
+if(CHATGUARD_BUILD_QML_ADAPTER AND NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    set(CHATGUARD_QML_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/qml/ChatModerator.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/qml/ChatModerator.cpp"
+        PARENT_SCOPE
+    )
+    set(CHATGUARD_QML_FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/qml/ModerationBanner.qml"
+        PARENT_SCOPE
+    )
+endif()
+if(CHATGUARD_BUILD_QML_ADAPTER)
+    add_library(chatguard_qml INTERFACE)
+    add_library(Moodboost::ChatGuardQml ALIAS chatguard_qml)
+    add_library(ChatGuard::ChatGuardQml ALIAS chatguard_qml)
+    target_include_directories(chatguard_qml INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(chatguard_qml INTERFACE chatguard_moderation Qt6::Qml)
+endif()
+
+if(CHATGUARD_BUILD_TESTS AND TARGET Qt6::Test)
     add_executable(tst_moderation tests/tst_moderation.cpp)
     set_target_properties(tst_moderation PROPERTIES AUTOMOC ON)
     chatguard_harden_target(tst_moderation)

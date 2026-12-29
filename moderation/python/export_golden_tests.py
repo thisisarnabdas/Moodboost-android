@@ -3,9 +3,9 @@
 """Export normalization and Stage 1 golden vectors from the Python reference.
 
 Run from anywhere:
-    python moderation/python/export_golden_tests.py
-The C++ tst_moderation suite compares Normalizer and Stage1LinearModel /
-ModerationEngine against these files.
+    python python/export_golden_tests.py
+The C++ tests/tst_moderation.cpp suite compares Normalizer and
+Stage1LinearModel / ModerationEngine against these files.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from normalize import (  # noqa: E402
     has_evasion_markers,
     normalize_text,
 )
+from policy import action_for, detect_language  # noqa: E402
 from train_stage1 import load_cgm1, score_normalized_with_binary  # noqa: E402
 
 NORMALIZATION_CASES: list[str] = [
@@ -113,14 +114,6 @@ STAGE1_TEXTS: list[str] = [
 ]
 
 
-def action_for_score(score: float, nudge: float, block: float) -> str:
-    if score >= block:
-        return "Block"
-    if score >= nudge:
-        return "Nudge"
-    return "Allow"
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Export ChatGuard golden test vectors.")
     parser.add_argument(
@@ -155,15 +148,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         # and Banglish-fold views (max wins, reason tracks the winner).
         score = score_normalized_with_binary(model, normalized)
         reason = "stage1"
-        if score < float(model["threshold_block"]) and (
-            score >= float(model["stage2_low"]) or has_evasion_markers(normalized)
+        if score < 0.95 and (
+            score >= float(model["gray_zone_low"]) or has_evasion_markers(normalized)
         ):
             for view in evasion_views(normalized):
                 view_score = score_normalized_with_binary(model, view)
                 if view_score > score:
                     score, reason = view_score, "stage1_evasion"
-        if score < float(model["threshold_block"]) and (
-            score >= float(model["stage2_low"])
+        if score < 0.95 and (
+            score >= float(model["gray_zone_low"])
             or has_banglish_fold_markers(normalized)
         ):
             folded = fold_banglish(normalized)
@@ -171,14 +164,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 view_score = score_normalized_with_binary(model, folded)
                 if view_score > score:
                     score, reason = view_score, "stage1_banglish_fold"
+        _action, _why = action_for(score, detect_language(normalized), model, normalized)
+        if _why:
+            reason = _why
         stage1_cases.append(
             {
                 "text": text,
                 "normalized": normalized,
                 "score": round(score, 9),
-                "action": action_for_score(
-                    score, float(model["threshold_nudge"]), float(model["threshold_block"])
-                ),
+                "action": action_for(
+                    score, detect_language(normalized), model, normalized
+                )[0].capitalize(),
                 "stageUsed": 1,
                 "reason": reason,
             }

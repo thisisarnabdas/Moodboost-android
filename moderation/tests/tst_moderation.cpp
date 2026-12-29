@@ -19,9 +19,12 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <optional>
+#include <utility>
 #include <vector>
 
 using namespace moodboost::chatguard;
@@ -63,6 +66,31 @@ std::span<const std::byte> asBytes(const QByteArray& bytes)
                                       static_cast<std::size_t>(bytes.size()));
 }
 
+void writeU32LE(QByteArray& bytes, qsizetype offset, std::uint32_t value)
+{
+    for (int i = 0; i < 4; ++i) {
+        bytes[offset + i] = static_cast<char>((value >> (8 * i)) & 0xFF);
+    }
+}
+
+void writeF32LE(QByteArray& bytes, qsizetype offset, float value)
+{
+    writeU32LE(bytes, offset, std::bit_cast<std::uint32_t>(value));
+}
+
+QByteArray withRecomputedChecksum(QByteArray payload)
+{
+    std::uint64_t hash = kFnvOffsetBasis;
+    for (const char ch : payload) {
+        hash ^= static_cast<unsigned char>(ch);
+        hash *= kFnvPrime;
+    }
+    for (int i = 0; i < 8; ++i) {
+        payload.append(static_cast<char>((hash >> (8 * i)) & 0xFF));
+    }
+    return payload;
+}
+
 } // namespace
 
 class TestModeration : public QObject {
@@ -76,7 +104,7 @@ private slots:
     void testFastRulesAndEmptyInput();
     void testBlocklistFile();
     void testBudgetAndLatency();
-    void testStage2AbsentOnAndroid();
+    void testLanguageThresholdsAndDistress();
     void testEvasionViewsAndAdversarial();
     void testBanglishFoldView();
     void testContactInfoGuard();
@@ -180,7 +208,7 @@ void TestModeration::testStage1LoaderErrors()
     // Unsupported version.
     {
         QByteArray bytes = valid;
-        bytes[4] = 2;
+        bytes[4] = 3; // CGM v2 is current; v3 unsupported
         auto result = Stage1LinearModel::loadFromBytes(asBytes(bytes));
         QVERIFY(!result.has_value());
         QCOMPARE(result.error(), LoadError::UnsupportedVersion);
@@ -211,6 +239,90 @@ void TestModeration::testStage1LoaderErrors()
         auto result = Stage1LinearModel::loadFromBytes(asBytes(bytes));
         QVERIFY(!result.has_value());
         QCOMPARE(result.error(), LoadError::ChecksumMismatch);
+    }
+
+    // Crafted valid-checksum payloads exercise the semantic validation that
+    // runs after the checksum (otherwise a bad field is masked by the mismatch).
+    QByteArray payload = valid;
+    payload.chop(Stage1LinearModel::kChecksumBytes);
+    const auto expectValidated = [](QByteArray bytes, LoadError expected) {
+        const QByteArray signedBytes = withRecomputedChecksum(std::move(bytes));
+        auto result = Stage1LinearModel::loadFromBytes(asBytes(signedBytes));
+        QVERIFY(!result.has_value());
+        QCOMPARE(result.error(), expected);
+    };
+
+    {
+        QByteArray bytes = payload;
+        bytes[6] = 49; // headerBytes != 64
+        expectValidated(std::move(bytes), LoadError::UnsupportedVersion);
+    }
+    {
+        QByteArray bytes = payload;
+        writeU32LE(bytes, 56, 1); // reserved field must be zero
+        expectValidated(std::move(bytes), LoadError::UnsupportedVersion);
+    }
+    {
+        QByteArray bytes = payload.first(64);
+        writeU32LE(bytes, 8, 0); // featureCount == 0
+        expectValidated(std::move(bytes), LoadError::UnsupportedVersion);
+    }
+    {
+        QByteArray bytes = payload.first(64);
+        writeU32LE(bytes, 8, Stage1LinearModel::kMaxFeatureCount + 1);
+        expectValidated(std::move(bytes), LoadError::UnsupportedVersion);
+    }
+    {
+        QByteArray bytes = payload;
+        bytes[12] = 0; // charMinN == 0
+        expectValidated(std::move(bytes), LoadError::UnsupportedVersion);
+    }
+    {
+        QByteArray bytes = payload;
+        bytes[13] = 17; // charMaxN > 16
+        expectValidated(std::move(bytes), LoadError::UnsupportedVersion);
+    }
+    {
+        QByteArray bytes = payload;
+        bytes[14] = 0; // wordMinN == 0
+        expectValidated(std::move(bytes), LoadError::UnsupportedVersion);
+    }
+    {
+        QByteArray bytes = payload;
+        bytes[15] = 3; // wordMaxN > 2
+        expectValidated(std::move(bytes), LoadError::UnsupportedVersion);
+    }
+    {
+        QByteArray bytes = payload;
+        writeF32LE(bytes, 16, std::numeric_limits<float>::quiet_NaN()); // bias
+        expectValidated(std::move(bytes), LoadError::UnsupportedVersion);
+    }
+    {
+        QByteArray bytes = payload;
+        writeF32LE(bytes, 32, 0.9F); // english nudge > english block
+        expectValidated(std::move(bytes), LoadError::UnsupportedVersion);
+    }
+    {
+        QByteArray bytes = payload;
+        writeF32LE(bytes, 20, 1.5F); // grayZoneLow > 1
+        expectValidated(std::move(bytes), LoadError::UnsupportedVersion);
+    }
+    {
+        QByteArray bytes = payload;
+        writeF32LE(bytes, 64 + 8, 0.0F); // first feature idf <= 0
+        expectValidated(std::move(bytes), LoadError::ChecksumMismatch);
+    }
+    {
+        QByteArray bytes = payload;
+        writeF32LE(bytes, 64 + 12, std::numeric_limits<float>::infinity()); // first feature weight
+        expectValidated(std::move(bytes), LoadError::ChecksumMismatch);
+    }
+    {
+        QByteArray bytes = payload;
+        for (int i = 0; i < 8; ++i) {
+            bytes[64 + 16 + i] = bytes[64 + i]; // duplicate feature hash
+        }
+        expectValidated(std::move(bytes), LoadError::ChecksumMismatch);
     }
 }
 
@@ -295,10 +407,11 @@ void TestModeration::testBudgetAndLatency()
     QVERIFY(loaded.has_value());
     QVERIFY(loaded->config().featureCount >= 60000);
     QVERIFY(loaded->config().featureCount <= 80000);
-    QCOMPARE(loaded->config().thresholdNudge, 0.45F);
-    QCOMPARE(loaded->config().thresholdBlock, 0.85F);
-    QCOMPARE(loaded->config().stage2Low, 0.30F);
-    QCOMPARE(loaded->config().stage2High, 0.75F);
+    QCOMPARE(loaded->config().thresholdNudge(), 0.35F);
+    QCOMPARE(loaded->config().thresholdBlock(), 0.65F);
+    QCOMPARE(loaded->config().thresholdsFor(Language::Bangla).block, 0.80F);
+    QCOMPARE(loaded->config().thresholdsFor(Language::Banglish).block, 0.85F);
+    QCOMPARE(loaded->config().grayZoneLow, 0.25F);
 
     ModerationEngineOptions options;
     options.useDefaultBlocklist = false;
@@ -359,23 +472,33 @@ void TestModeration::testBudgetAndLatency()
     QVERIFY2(fastAverageMs < 0.5, "Layer 0 fast path exceeded 0.5 ms on this machine");
 }
 
-void TestModeration::testStage2AbsentOnAndroid()
+void TestModeration::testLanguageThresholdsAndDistress()
 {
-    // Android port: Stage 2 / ONNX is not compiled in at all (no
-    // Stage2OnnxModel sources); the engine reports it inactive and Stage 1
-    // is always the final scorer.
-    QCOMPARE(CHATGUARD_ENABLE_STAGE2, 0);
+    QCOMPARE(ModerationEngine::detectLanguage(QStringLiteral("hello friend, how are you")),
+             Language::English);
+    QCOMPARE(ModerationEngine::detectLanguage(QStringLiteral("তুমি কেমন আছো বন্ধু")),
+             Language::Bangla);
+    QCOMPARE(ModerationEngine::detectLanguage(QStringLiteral("tumi kemon acho bondhu")),
+             Language::Banglish);
+
+    QVERIFY(ModerationEngine::isDistress(QStringLiteral("i feel so sad and alone")));
+    QVERIFY(ModerationEngine::isDistress(QStringLiteral("ami khub kosto pacchi")));
+    QVERIFY(ModerationEngine::isDistress(QStringLiteral("আমি খুব কষ্ট পাচ্ছি")));
+    QVERIFY(!ModerationEngine::isDistress(QStringLiteral("you are useless, shut up")));
 
     ModerationEngineOptions options;
     options.useDefaultBlocklist = false;
     auto engineExpected = ModerationEngine::loadFromFile(stage1AssetPath(), options);
     QVERIFY(engineExpected.has_value());
-    QVERIFY(!engineExpected->stage2Active());
-    // "How are you today" is in the Stage 1 band; with no Stage 2 it must
-    // report stageUsed == 1 and reason "stage1".
-    const ModerationResult result = engineExpected->moderate(QStringLiteral("How are you today"));
-    QVERIFY(result.stageUsed != kStageNeural);
-    QCOMPARE(result.reason, QStringLiteral("stage1"));
+    // Distress protection: never Block (never lock), even with harmful
+    // wording mixed in; directed abuse without distress still blocks.
+    const ModerationResult distress = engineExpected->moderate(
+        QStringLiteral("i feel so sad, i hate myself, i am worthless and useless"));
+    QVERIFY(distress.action != Action::Block);
+    const ModerationResult abuse = engineExpected->moderate(
+        QStringLiteral("you are useless, shut up, nobody wants you here"));
+    QCOMPARE(abuse.action, Action::Block);
+    QCOMPARE(abuse.stageUsed, kStageLinear);
 }
 
 

@@ -16,6 +16,11 @@
 
 namespace moodboost::chatguard {
 
+struct LanguageThresholds {
+    float nudge = 0.45F;
+    float block = 0.85F;
+};
+
 struct Stage1Config {
     std::uint32_t featureCount = 0;
     std::uint8_t charMinN = 3;
@@ -23,12 +28,26 @@ struct Stage1Config {
     std::uint8_t wordMinN = 1;
     std::uint8_t wordMaxN = 2;
     float bias = 0.0F;
-    float thresholdNudge = 0.45F;
-    float thresholdBlock = 0.85F;
-    float stage2Low = 0.30F;
-    float stage2High = 0.75F;
+    /// Anti-evasion / Banglish-fold views trigger at or above this score.
+    float grayZoneLow = 0.25F;
     float idfScale = 1.0F;
     float weightScale = 1.0F;
+    /// Per-language policy thresholds, indexed by Language. English blocks
+    /// lower (measured recall weak, FPR ~0); Bangla/Banglish block higher
+    /// (measured negative bias). Stored in the CGM v2 header.
+    std::array<LanguageThresholds, 3> thresholds{{
+        {0.35F, 0.65F}, // English
+        {0.50F, 0.80F}, // Bangla
+        {0.50F, 0.85F}, // Banglish
+    }};
+
+    [[nodiscard]] const LanguageThresholds& thresholdsFor(Language language) const noexcept
+    {
+        return thresholds[static_cast<std::size_t>(language)];
+    }
+    /// Default (English) pair, for callers that do not route by language.
+    [[nodiscard]] float thresholdNudge() const noexcept { return thresholds[0].nudge; }
+    [[nodiscard]] float thresholdBlock() const noexcept { return thresholds[0].block; }
 };
 
 struct Stage1Feature {
@@ -46,8 +65,8 @@ static_assert(std::is_trivially_copyable_v<Stage1Feature>);
 class Stage1LinearModel {
 public:
     static constexpr std::array<char, 4> kMagic{'C', 'G', 'M', '1'};
-    static constexpr std::uint16_t kVersion = 1;
-    static constexpr std::uint16_t kHeaderBytes = 48;
+    static constexpr std::uint16_t kVersion = 2;
+    static constexpr std::uint16_t kHeaderBytes = 64;
     static constexpr std::size_t kFeatureBytes = 16;
     static constexpr std::size_t kChecksumBytes = 8;
     static constexpr std::uint32_t kMaxFeatureCount = 100000;

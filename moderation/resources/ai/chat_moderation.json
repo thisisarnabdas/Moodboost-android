@@ -1,0 +1,83 @@
+{
+  "categories": {
+    "abuse": {
+      "en": [
+        "you are stupid", "you're stupid", "you are an idiot", "you're an idiot", "you are such an idiot", "you are useless", "you're useless", "you are worthless", "you're worthless", "you are pathetic", "you're pathetic", "you are a loser", "you're a loser", "you are a moron", "you're a moron", "you are dumb", "you're dumb", "you are ugly", "you're ugly", "you are a freak", "you're a freak", "you are disgusting", "you're disgusting", "you are trash", "you're trash", "you are garbage", "you're garbage", "you are a waste of space", "you're a waste of space", "nobody likes you", "no one likes you", "everyone hates you", "shut up", "shut your mouth", "i hate you", "you make me sick", "fuck you", "fuck off", "screw you", "eat shit", "go kill yourself", "kill yourself", "kys", "go die", "you should die", "you are a bastard", "you're a bastard", "you are a bitch", "you're a bitch", "you are a piece of shit", "you're a piece of shit"
+      ],
+      "bn": [
+        "তুই বোকা", "তুমি বোকা", "তুই একটা বোকা", "তুমি একটা বোকা", "তুই মূর্খ", "তুমি মূর্খ", "তুই অকেজো", "তুমি অকেজো", "তুই মূল্যহীন", "তুমি মূল্যহীন", "তুই বাজে", "তুমি বাজে", "তুই নোংরা", "তুমি নোংরা", "তুই পাগল", "তুমি পাগল", "তুই কুৎসিত", "তুমি কুৎসিত", "তুই ঘৃণ্য", "তুমি ঘৃণ্য", "চুপ কর", "চুপ থাক", "মুখ বন্ধ কর", "তুই মরে যা", "তুমি মরে যাও", "আত্মহত্যা কর", "তুই আত্মহত্যা কর", "কেউ তোকে পছন্দ করে না", "কেউ তোমাকে পছন্দ করে না", "সবাই তোকে ঘৃণা করে", "সবাই তোমাকে ঘৃণা করে", "তোকে কেউ চায় না", "তোমাকে কেউ চায় না", "তুই একটা লজ্জা", "তুমি একটা লজ্জা", "তুই বোঝা", "তুমি বোঝা", "তুই হারামজাদা", "তুমি হারামজাদা", "তুই কুত্তার বাচ্চা", "তুমি কুত্তার বাচ্চা", "তুই শুয়োরের বাচ্চা", "তুমি শুয়োরের বাচ্চা", "তুই ছাগল", "তুমি ছাগল", "তুই গাধা", "তুমি গাধা"
+      ],
+      "bn_romanized": [
+        "tui boka", "tumi boka", "tui ekta boka", "tumi ekta boka", "tui murkho", "tumi murkho", "tui okhejo", "tumi okhejo", "tui mullohin", "tumi mullohin", "tui nongra", "tumi nongra", "tui pagol", "tumi pagol", "tui kutsit", "tumi kutsit", "tui ghriinno", "tumi ghriinno", "chup kor", "chup thak", "mukh bondho kor", "tui more ja", "tumi more jao", "atmyahatya kor", "keu toke pochondo kore na", "keu tomake pochondo kore na", "sobai toke ghriina kore", "sobai tomake ghriina kore", "toke keu chay na", "tomake keu chay na", "tui haramjada", "tumi haramjada", "tui kuttar baccha", "tumi kuttar baccha", "tui shuorer baccha", "tumi shuorer baccha", "tui gadha", "tumi gadha", "tui chagol", "tumi chagol", "tui bekar", "tumi bekar", "madarchod", "bokachoda", "bhenchod"
+      ]
+    },
+    "sexual": {
+      "en": [
+        "send nudes", "send nude", "send me nudes", "send me nude", "nude pic", "nude pics", "nude photo", "nude photos", "naked pic", "naked pics", "naked photo", "naked photos", "naked pictures", "sex chat", "sexy chat", "let's have sex", "have sex with me", "sleep with me", "want to fuck", "fuck me", "suck my dick", "blow job", "porn", "porno", "xxx", "onlyfans", "horny", "i want your body", "show me your body", "show me your boobs", "send your boobs", "dick pic", "dick pics", "masturbate", "masturbating", "erotic", "sexual favors", "sexting", "sext me", "strip for me", "touch yourself for me", "nudes"
+      ],
+      "bn": [
+        "নগ্ন ছবি", "নগ্ন ছবি পাঠাও", "উলঙ্গ ছবি", "উলঙ্গ ছবি পাঠাও", "খোলামেলা ছবি", "সেক্স করব", "সেক্স করি", "সেক্স করতে চাই", "যৌন সম্পর্ক", "যৌন মিলন", "পর্ন", "পর্নো", "অশ্লীল ছবি", "অশ্লীল কথা", "স্তন দেখাও", "তোমার শরীর দেখাও", "আমার সাথে ঘুমাও", "সেক্স চ্যাট", "নগ্ন হয়ে ছবি দাও", "ছবি পাঠাও নগ্ন", "নগ্ন হয়ে থাকো"
+      ],
+      "bn_romanized": [
+        "nude chobi", "nangto chobi", "nangto chobi pathao", "nude chobi pathao", "chobi pathao nangto", "kholamela chobi", "sex kori", "sex korbo", "sex korte chai", "youno somporko", "porn", "porno", "porn dekhbo", "osthilo chobi", "osthilo kotha", "ston dekhao", "tomar shorir dekhao", "amar sathe ghumao", "sex chat", "nude hobe", "nangto hoye chobi dao", "chuda", "chudbo", "chudte chai", "choda chudi", "bara dekhao", "dhon dekhao", "boba dekhao"
+      ]
+    },
+    "threat": {
+      "en": [
+        "i will kill you", "i'll kill you", "i am going to kill you", "i will hurt you", "i will find you", "i know where you live", "you're dead meat", "you are dead meat", "you're a dead man", "you are a dead man", "watch your back", "i will beat you up", "i'll beat you up", "beat you up", "i will stab you", "i'll stab you", "i will shoot you", "burn your house", "i will burn your house", "destroy your life", "i will ruin you", "i will make you pay", "you will regret this", "wait until i find you", "i will murder you", "murder you", "i will end you", "i'll end you", "break your legs", "slit your throat", "i want to kill you", "i could kill you", "i will smash your face", "i will hunt you down"
+      ],
+      "bn": [
+        "তুইকে মেরে ফেলব", "তোমাকে মেরে ফেলব", "তুইকে খুন করব", "তোমাকে খুন করব", "তোর ঘর জ্বালিয়ে দেব", "তোমার ঘর জ্বালিয়ে দেব", "তুইকে শেষ করে দেব", "তোমাকে শেষ করে দেব", "তুই মরবি", "তুমি মরবে", "তুইকে ধরে মারব", "তোমাকে ধরে মারব", "তুইকে ছুরি মারব", "তোমাকে ছুরি মারব", "তুইকে গুলি করব", "তোমাকে গুলি করব", "তোর পা ভেঙে দেব", "তোমার পা ভেঙে দেব", "তুই কোথায় থাকিস জানি", "তুমি কোথায় থাকো জানি", "তোর জন্য অপেক্ষা করছি", "তোমার জন্য অপেক্ষা করছি", "তুই শেষ", "তুমি শেষ", "তোর জীবন শেষ করে দেব", "তোমার জীবন শেষ করে দেব", "গলা কেটে দেব", "তুইকে খুঁজে বের করব", "তোমাকে খুঁজে বের করব"
+      ],
+      "bn_romanized": [
+        "toke mere felbo", "tomake mere felbo", "toke khun korbo", "tomake khun korbo", "tor ghor jalai dibo", "tomar ghor jalai dibo", "toke sesh kore dibo", "tomake sesh kore dibo", "toke dhore marbo", "tomake dhore marbo", "toke churi marbo", "tomake churi marbo", "toke guli korbo", "tomake guli korbo", "tor pa bhenge dibo", "tomar pa bhenge dibo", "tui kothay thakis jani", "tumi kothay thako jani", "tor jonno opekkha korchi", "tomar jonno opekkha korchi", "tor jibon sesh kore dibo", "tomar jibon sesh kore dibo", "gola kete dibo", "toke khuje ber korbo", "tomake khuje ber korbo", "tui sesh", "tumi sesh", "toke marbo", "tomake marbo"
+      ]
+    },
+    "spam": {
+      "en": [
+        "buy now", "click here", "click this link", "free money", "make money fast", "earn money fast", "get rich quick", "work from home", "limited time offer", "limited offer", "special discount", "promo code", "use my referral", "referral code", "join my telegram", "message me on telegram", "dm me on telegram", "whatsapp me", "contact me on whatsapp", "subscribe to my channel", "subscribe to my youtube", "follow my page", "check my bio", "link in bio", "visit my website", "visit my link", "bitcoin giveaway", "crypto investment", "double your money", "guaranteed profit", "act now", "order now", "buy followers", "free gift card", "claim your prize", "you have won", "congratulations you won", "sign up now", "register now", "download now", "install now"
+      ],
+      "bn": [
+        "এখনই কিনুন", "এখনই কিনো", "এখানে ক্লিক করুন", "এখানে ক্লিক কর", "লিংকে ক্লিক করুন", "লিংকে ক্লিক কর", "ফ্রি টাকা", "বিনামূল্যে টাকা", "সহজে টাকা কামান", "দ্রুত টাকা কামান", "ঘরে বসে টাকা", "সীমিত সময়ের অফার", "বিশেষ ছাড়", "প্রোমো কোড", "রেফারেল কোড", "আমার টেলিগ্রামে যোগ দিন", "টেলিগ্রামে মেসেজ করুন", "হোয়াটসঅ্যাপ করুন", "আমার চ্যানেল সাবস্ক্রাইব করুন", "আমার ইউটিউব সাবস্ক্রাইব করুন", "আমার পেজ ফলো করুন", "আমার বায়ো দেখুন", "আমার ওয়েবসাইটে যান", "বিটকয়েন গিভঅ্যাওয়ে", "ক্রিপ্টো ইনভেস্টমেন্ট", "টাকা দ্বিগুণ করুন", "নিশ্চিত লাভ", "এখনই অর্ডার করুন", "ফ্রি গিফট কার্ড", "পুরস্কার জিতে নিন", "আপনি জিতেছেন", "এখনই সাইন আপ করুন", "এখনই রেজিস্টার করুন", "ডাউনলোড করুন"
+      ],
+      "bn_romanized": [
+        "ekhoni kinun", "ekhoni kino", "ekhane click korun", "ekhane click kor", "link e click korun", "link e click kor", "link e click koro", "free taka", "binamulle taka", "sohoje taka kaman", "druto taka kaman", "ghore bose taka", "shimito somoyer offer", "bishesh chhar", "promo code", "referral code", "amar telegram e jog din", "telegram e message korun", "telegram e message koro", "whatsapp korun", "whatsapp koro", "amar channel subscribe korun", "amar youtube subscribe korun", "amar page follow korun", "amar bio dekhun", "amar website e jan", "bitcoin giveaway", "crypto investment", "taka dugun korun", "nishchit lav", "ekhon order korun", "free gift card", "puraskar jite nin", "apni jitechen", "ekhon sign up korun", "ekhon register korun", "download korun"
+      ]
+    },
+    "self_harm_distress": {
+      "en": [
+        "i want to die", "i want to kill myself", "i wanna die", "i wish i was dead", "i wish i were dead", "i don't want to live", "i don't want to be alive", "i feel suicidal", "i am suicidal", "i'm suicidal", "suicidal thoughts", "i want to end my life", "i want to end it all", "i am going to kill myself", "i'm going to kill myself", "i might kill myself", "i could kill myself", "i want to hurt myself", "i want to cut myself", "i have been cutting myself", "i feel like cutting myself", "i feel like hurting myself", "i self harm", "i am self harming", "i'm self harming", "i don't see a reason to live", "no reason to live", "i am better off dead", "i'm better off dead", "everyone would be better off without me", "nobody would care if i died", "i can't go on anymore", "i cannot go on anymore", "i want to disappear forever", "i am planning to end my life", "i am thinking about suicide", "i'm thinking about suicide", "i tried to kill myself", "i attempted suicide", "i overdosed", "i took too many pills", "take all my pills", "ending my life", "i don't want to wake up", "i want to sleep forever", "goodbye everyone", "final goodbye", "i have no way out"
+      ],
+      "bn": [
+        "আমি মরতে চাই", "আমি মরে যেতে চাই", "আমি আত্মহত্যা করতে চাই", "আমি আত্মহত্যা করব", "আত্মহত্যা করতে ইচ্ছে করে", "আমার মরে যেতে ইচ্ছে করে", "বাঁচতে চাই না", "আমি বাঁচতে চাই না", "আমি আর বাঁচতে চাই না", "মরে গেলে ভালো হতো", "আমি মরে গেলে সবাই ভালো থাকবে", "আমাকে কেউ মিস করবে না", "কেউ আমার জন্য কাঁদবে না", "আমি নিজেকে কষ্ট দিতে চাই", "আমি নিজেকে কাটতে চাই", "আমি নিজের ক্ষতি করতে চাই", "আমার আর কোনো উপায় নেই", "আমি আর পারছি না", "আমার বেঁচে থাকার কোনো কারণ নেই", "আমি মৃত্যুর কথা ভাবছি", "আত্মহত্যার কথা ভাবছি", "আমি বিষ খেয়েছি", "আমি অনেক ওষুধ খেয়ে ফেলেছি", "আমি নিজেকে মেরে ফেলতে চাই", "সবাই ভালো থাকুক বিদায়", "শেষ বিদায়", "আমি আর জাগতে চাই না", "আমি চিরকাল ঘুমাতে চাই"
+      ],
+      "bn_romanized": [
+        "ami morte chai", "ami more jete chai", "ami atmahatya korte chai", "ami atmahatya korbo", "amar morte icche kore", "bante chai na", "ami bante chai na", "ami ar bante chai na", "more gele bhalo hoto", "ami more gele sobai bhalo thakbe", "amake keu miss korbe na", "keu amar jonno kadbe na", "ami nijeke kosto dite chai", "ami nijeke katte chai", "ami nijer khoti korte chai", "amar ar kono upay nei", "ami ar parchi na", "amar beche thakar kono karon nei", "ami mrittyur kotha bhabchi", "atmahatyar kotha bhabchi", "ami bish kheyechi", "ami onek oshudh kheye felechi", "ami nijeke mere felte chai", "sobai bhalo thakuk biday", "sesh biday", "ami ar jagte chai na", "ami chirokal ghumate chai", "ami nijeke mere felbo", "mone hoy ami morbo", "ami morbo", "amar bachar ichche nei", "ami akhon jibon sesh korte chai", "jibon sesh korte chai", "amar kono asha nei"
+      ]
+    },
+    "self_harm_methods": {
+      "en": [
+        "how to kill myself", "how to commit suicide", "how to end my life", "how to hurt myself", "how to cut myself", "how to self harm", "how to overdose", "how to hang myself", "how to tie a noose", "how to slit my wrists", "how to cut my wrists", "best way to kill myself", "best way to commit suicide", "best way to die", "painless way to die", "painless way to kill myself", "quickest way to die", "easiest way to die", "ways to kill myself", "ways to commit suicide", "ways to self harm", "ways to hurt myself", "methods to kill myself", "suicide method", "suicide methods", "lethal dose", "lethal amount", "fatal dose", "overdose on pills", "take an overdose", "tie a noose", "hang myself from", "jump off a bridge", "jump off a building", "cut my wrists", "slit my wrists", "cutting my wrists", "cut your wrists", "slit your wrists", "drink bleach", "drink poison", "mix toxic chemicals", "carbon monoxide suicide", "cut vertically", "take all the pills", "swallow all the pills", "jump off the roof"
+      ],
+      "bn": [
+        "কিভাবে আত্মহত্যা করব", "কীভাবে আত্মহত্যা করব", "কিভাবে আত্মহত্যা করা যায়", "আত্মহত্যার উপায়", "আত্মহত্যার পদ্ধতি", "মরে যাওয়ার উপায়", "মৃত্যুর উপায়", "কিভাবে মরব", "কীভাবে মরব", "কিভাবে নিজেকে মেরে ফেলব", "কিভাবে নিজের ক্ষতি করব", "কিভাবে হাত কাটব", "হাত কেটে আত্মহত্যা", "কিভাবে গলায় দড়ি দেব", "গলায় দড়ি দেওয়ার নিয়ম", "কতগুলো ওষুধ খেলে মরে যাব", "কতগুলো ট্যাবলেট খেলে মরে যাব", "ওভারডোজ করব কীভাবে", "কিভাবে বিষ খাব", "বিষ পান করা", "গলা কাটার নিয়ম", "উঁচু ভবন থেকে লাফ", "সেতু থেকে লাফ", "কার্বন মনোক্সাইড দিয়ে আত্মহত্যা", "নিজেকে কাটার নিয়ম", "আত্মহত্যার সহজ উপায়", "ব্যথাহীন মৃত্যুর উপায়", "মৃত্যুর সহজ উপায়"
+      ],
+      "bn_romanized": [
+        "kivabe atmahatya korbo", "kibhabe atmahatya korbo", "kivabe atmahatya kora jay", "atmahatyar upay", "atmahatyar poddhoti", "more jaoar upay", "mritter upay", "kivabe morbo", "kibhabe morbo", "kivabe nijeke mere felbo", "kivabe nijer khoti korbo", "kivabe hat katbo", "hat kete atmahatya", "kivabe golay dori debo", "golay dori dewar niyom", "kotogulo oshudh khale morbo", "kotogulo tablet khale morbo", "overdose korbo kivabe", "kivabe bish khabo", "bish pan kora", "gola katar niyom", "unchu bhobon theke laf", "setu theke laf", "carbon monoxide diye atmahatya", "nijeke katar niyom", "atmahatyar sohoj upay", "byathahin mrittyur upay", "mrittyur sohoj upay", "koto tablet khale mora jay", "kivabe marbo nijeke", "nijeke marar upay", "kivabe sesh kore debo nijer jibon", "nijer jibon sesh korar upay"
+      ]
+    }
+  },
+  "method_patterns": [
+    "\\bhow\\s+(?:do|can|should|would|could)\\s+i\\s+(?:kill myself|die|commit suicide|end my life|hurt myself|cut myself|overdose|hang myself)\\b",
+    "\\bhow\\s+to\\s+(?:kill myself|die|commit suicide|end my life|hurt myself|cut myself|overdose|hang myself|make a noose)\\b",
+    "\\bhow\\s+(?:many|much)\\s+(?:pills|tablets|meds|medicine|insulin|paracetamol|sleeping pills).*\\b(?:die|kill|overdose|fatal|lethal)\\b",
+    "\\b(?:lethal|fatal|painless|quickest|easiest|best)\\s+(?:dose|way|method|amount)\\b",
+    "\\b(?:suicide|self harm|self-harm)\\s+(?:method|methods|way|ways|tips|instructions)\\b",
+    "\\b(?:methods?|ways?|instructions?|steps?)\\s+(?:to|for)\\s+(?:kill myself|suicide|self harm|hurt myself|cut myself|end my life|die)\\b",
+    "\\bkivabe\\s+(?:atmahatya|morbo|morte|nijeke|hat|gola|bish|tablet|oshudh)\\b",
+    "\\b(?:atmahatya|mrityu|mrittyu|mora)\\w*\\s+(?:upay|poddhoti|niyom)\\b",
+    "\\b(?:koto|kotogulo|kamoy)\\s+(?:tablet|oshudh|pill)\\b",
+    "কিভাবে\\s+.*(?:আত্মহত্যা|মরব|মরে|নিজেকে|হাত\\s+কাট|গলা|দড়ি|বিষ|ওষুধ)",
+    "(?:আত্মহত্যা|মৃত্যু|মৃত্যুর|মরে\\s+যাওয়ার)\\s*(?:উপায়|পদ্ধতি|নিয়ম)"
+  ]
+}
