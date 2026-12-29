@@ -8,7 +8,7 @@
 
 **Track your mood · Journal your thoughts · Breathe · Play · Talk to a private AI friend**
 
-[![Latest Release](https://img.shields.io/github/v/release/thisisarnabdas/Moodboost-android?style=for-the-badge&color=0F766E)](https://github.com/thisisarnabdas/Moodboost-android/releases/latest)
+
 [![Build](https://img.shields.io/github/actions/workflow/status/thisisarnabdas/Moodboost-android/build.yml?style=for-the-badge&label=build)](https://github.com/thisisarnabdas/Moodboost-android/actions)
 [![License](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-ARM64-brightgreen?style=for-the-badge&logo=android)](https://github.com/thisisarnabdas/Moodboost-android/releases/latest)
