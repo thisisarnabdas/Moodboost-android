@@ -19,8 +19,10 @@ it runs against the desktop tree and the Android tree alike:
 Exit 0 = all extracted constants match; 1 = mismatch/missing (printed).
 """
 import argparse
+import hashlib
 import json
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -36,10 +38,18 @@ CONTRACT = {
     "companion_model_size": 174149042,          # MNN-Pocket-0.3B INT4 total (desktop)
     "companion_model_sha256":
         "c9e0f2950718c057aeb2c20e5b8dd669cd02477c6c355b46d153256a312a248d",  # llm.mnn.weight
-    "chatguard_asset_bytes": 1280056,
-    "chatguard_threshold_nudge": 0.45,
-    "chatguard_threshold_block": 0.85,
 }
+# ChatGuard CGM v2 per-language policy thresholds (nudge, block) stored in the
+# model header, indexed by Language: English, Bangla, Banglish. The expected
+# model size/SHA-256 are not hardcoded here; they are read from the synced
+# moderation/core/ChatGuardVersion.h so future model syncs stay green.
+CHATGUARD_LANGUAGES = ("English", "Bangla", "Banglish")
+CHATGUARD_THRESHOLDS = {
+    "English": (0.35, 0.65),
+    "Bangla": (0.50, 0.80),
+    "Banglish": (0.50, 0.85),
+}
+CHATGUARD_VERSION_HEADER = "moderation/core/ChatGuardVersion.h"
 # cjose compile-time PBES2 policy in cmake/MoodboostDependencies.cmake
 # must agree with JweVault's constants (defense in depth, desktop parity).
 CJOSE_POLICY = {
@@ -136,13 +146,36 @@ def extract(root: Path):
     out["companion_model_sha256"] = (sha, None)
 
     asset = [f for f in files if f.endswith("chatguard_stage1.bin")]
-    out["chatguard_asset_bytes"] = (
-        (root / asset[0]).stat().st_size if asset else None,
-        asset[0] if asset else None)
-    grab("chatguard_threshold_nudge", [r"thresholdNudge\s*=\s*([0-9.]+)F?"],
-         float)
-    grab("chatguard_threshold_block", [r"thresholdBlock\s*=\s*([0-9.]+)F?"],
-         float)
+    asset_rel = asset[0] if asset else None
+    raw = (root / asset_rel).read_bytes() if asset_rel else b""
+    out["chatguard_asset_bytes"] = (len(raw) if raw else None, asset_rel)
+    out["chatguard_asset_sha256"] = (
+        hashlib.sha256(raw).hexdigest() if raw else None, asset_rel)
+
+    # Expected ChatGuard model identity comes from the synced version header.
+    version_text = texts.get(CHATGUARD_VERSION_HEADER, "")
+    m = re.search(r"#define\s+CHATGUARD_MODEL_SIZE_BYTES\s+(\d+)",
+                  version_text)
+    out["chatguard_declared_bytes"] = (
+        int(m.group(1)) if m else None, CHATGUARD_VERSION_HEADER)
+    m = re.search(
+        r'#define\s+CHATGUARD_MODEL_SHA256\s*(?:\\\s*\n\s*)?"([0-9a-fA-F]{64})"',
+        version_text)
+    out["chatguard_declared_sha256"] = (
+        m.group(1).lower() if m else None, CHATGUARD_VERSION_HEADER)
+
+    # Per-language thresholds live in the CGM v2 64-byte model header
+    # (six little-endian float32 values at offset 32).
+    thresholds, error = None, None
+    if len(raw) < 64 or raw[:4] != b"CGM1" or struct.unpack_from("<HH", raw, 4) != (2, 64):
+        error = "not a CGM v2/64-byte-header model"
+    else:
+        values = struct.unpack_from("<6f", raw, 32)
+        thresholds = {
+            lang: (values[2 * i], values[2 * i + 1])
+            for i, lang in enumerate(CHATGUARD_LANGUAGES)
+        }
+    out["chatguard_thresholds"] = (thresholds, error)
     return out
 
 
@@ -157,6 +190,42 @@ def check(root: Path):
         print(f"  {'ok  ' if ok else 'FAIL'} {line}")
         if not ok:
             failures.append(line)
+
+    declared_bytes, declared_bytes_where = got["chatguard_declared_bytes"]
+    actual_bytes, asset_where = got["chatguard_asset_bytes"]
+    ok = declared_bytes is not None and actual_bytes == declared_bytes
+    line = (f"chatguard_asset_bytes: got {actual_bytes!r} want {declared_bytes!r}"
+            + (f" ({declared_bytes_where})" if declared_bytes_where else ""))
+    print(f"  {'ok  ' if ok else 'FAIL'} {line}")
+    if not ok:
+        failures.append(line)
+
+    declared_sha, declared_sha_where = got["chatguard_declared_sha256"]
+    actual_sha, _ = got["chatguard_asset_sha256"]
+    ok = declared_sha is not None and actual_sha == declared_sha
+    line = (f"chatguard_model_sha256: got {actual_sha!r} want {declared_sha!r}"
+            + (f" ({declared_sha_where})" if declared_sha_where else ""))
+    print(f"  {'ok  ' if ok else 'FAIL'} {line}")
+    if not ok:
+        failures.append(line)
+
+    thresholds, threshold_error = got["chatguard_thresholds"]
+    if thresholds is None:
+        line = f"chatguard_thresholds: model header unreadable ({threshold_error})"
+        print(f"  FAIL {line}")
+        failures.append(line)
+    else:
+        for lang, (want_nudge, want_block) in CHATGUARD_THRESHOLDS.items():
+            got_nudge, got_block = thresholds[lang]
+            ok = (abs(got_nudge - want_nudge) < 1e-6
+                  and abs(got_block - want_block) < 1e-6)
+            line = (f"chatguard_threshold_{lang.lower()}: got "
+                    f"{got_nudge:.2f}/{got_block:.2f} want "
+                    f"{want_nudge:.2f}/{want_block:.2f} ({asset_where} header)")
+            print(f"  {'ok  ' if ok else 'FAIL'} {line}")
+            if not ok:
+                failures.append(line)
+
     if got["zlib_payload"][0]:
         print("  ok   zlib_payload: qCompress/qUncompress present")
     else:
