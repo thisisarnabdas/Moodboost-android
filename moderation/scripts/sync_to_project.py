@@ -12,7 +12,7 @@ them unless --force is given. First sync (no manifest) reports every
 diverging pre-existing file and also requires --force if any exist.
 Only moderation/ is touched. Host code is never modified.
 """
-import argparse, hashlib, json, shutil, sys
+import argparse, hashlib, json, re, shutil, subprocess, sys
 from pathlib import Path
 
 # Files/dirs synced into host moderation/. Presentation/eval material
@@ -25,8 +25,59 @@ INCLUDE = [
 MANIFEST = ".chatguard-manifest.json"
 SKIP_NAMES = {"__pycache__", ".git", "build"}
 
+def read_clean_bytes(p: Path) -> bytes:
+    """Read a file with text line endings normalized to LF; keep binaries raw."""
+    data = p.read_bytes()
+    if p.suffix.lower() != ".bin":
+        data = data.replace(b"\r\n", b"\n")
+    return data
+
 def sha(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
+    return hashlib.sha256(read_clean_bytes(p)).hexdigest()
+
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]$")
+TAG_RE = re.compile(r"^v([0-9]+)\.([0-9])$")
+
+def resolve_version(src: Path, override: str = "") -> str:
+    """Return the ChatGuard version for this source tree.
+
+    Explicit override wins (release CI). Otherwise the version comes from git
+    tags: an exact tag on HEAD, or the next version in the release sequence
+    when HEAD is ahead of the latest tag. This matches the release workflow
+    so host builds never carry a manual or hard-coded version.
+    """
+    if override:
+        if not VERSION_RE.fullmatch(override):
+            raise ValueError(f"invalid ChatGuard version: {override!r}")
+        return override
+    if not (src / ".git").exists():
+        return "0.0"
+
+    def git(*args: str) -> str:
+        result = subprocess.run(
+            ["git", "-C", str(src), *args],
+            capture_output=True, text=True, check=False)
+        return result.stdout if result.returncode == 0 else ""
+
+    def parse_tags(text: str) -> list[tuple[int, int]]:
+        out = []
+        for token in text.split():
+            match = TAG_RE.fullmatch(token.strip())
+            if match:
+                out.append((int(match.group(1)), int(match.group(2))))
+        return out
+
+    head_tags = parse_tags(git("tag", "--points-at", "HEAD", "--list", "v*"))
+    if head_tags:
+        major, minor = max(head_tags)
+        return f"{major}.{minor}"
+    all_tags = parse_tags(git("tag", "--list", "v*"))
+    if all_tags:
+        major, minor = max(all_tags)
+        if minor >= 9:
+            return f"{major + 1}.0"
+        return f"{major}.{minor + 1}"
+    return "1.0"
 
 # Android profile: core-only. No QML adapter (host architecture checker
 # forbids QML shipping in the Android moderation core).
@@ -62,6 +113,8 @@ def main() -> int:
                     help="auto: android if host has android/AndroidManifest.xml")
     ap.add_argument("--force", action="store_true",
                     help="overwrite host-modified/diverging files")
+    ap.add_argument("--version", default="",
+                    help="override ChatGuard version (default: derived from git tags)")
     a = ap.parse_args()
     src, proj = Path(a.source).resolve(), Path(a.project).resolve()
     dest = proj / "moderation"
@@ -122,12 +175,7 @@ def main() -> int:
         shutil.copy2(f, d)
     for r in removed:
         (dest / r).unlink()
-    version = "unknown"
-    vh = src / "core" / "ChatGuardVersion.h"
-    if vh.exists():
-        for line in vh.read_text().splitlines():
-            if line.startswith('#define CHATGUARD_VERSION "'):
-                version = line.split('"')[1]
+    version = resolve_version(src, a.version)
     mf.write_text(json.dumps(
         {"chatguard_version": version, "profile": profile,
          "files": {rel: sha(f) for rel, f in sorted(files.items())}},

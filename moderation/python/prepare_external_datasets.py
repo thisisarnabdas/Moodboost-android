@@ -61,7 +61,7 @@ def download(url: str, destination: Path) -> None:
     if destination.exists() and destination.stat().st_size > 0:
         return
     destination.parent.mkdir(parents=True, exist_ok=True)
-    request = urllib.request.Request(url, headers={"User-Agent": "Moodboost-ChatGuard/1.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": "Moodboost-ChatGuard"})
     temp = destination.with_suffix(destination.suffix + ".part")
     with urllib.request.urlopen(request, timeout=180) as response, temp.open("wb") as out:
         while chunk := response.read(1 << 20):

@@ -2,21 +2,97 @@
 # ChatGuard Stage 1 moderation core. Works stand-alone or via add_subdirectory().
 # Canonical pluggable tree: drop in as a host's moderation/ directory.
 # See INTEGRATION.md. Do not fork per-host copies; fix here and re-sync.
-set(CHATGUARD_VERSION "1.0" CACHE STRING "ChatGuard version (major.minor)")
-if(NOT CHATGUARD_VERSION MATCHES "^[0-9]+[.][0-9]$")
-    message(FATAL_ERROR "CHATGUARD_VERSION must be major.minor with one minor digit (got '${CHATGUARD_VERSION}')")
-endif()
-string(REPLACE "." ";" _chatguard_version_parts "${CHATGUARD_VERSION}")
-list(GET _chatguard_version_parts 0 CHATGUARD_VERSION_MAJOR)
-list(GET _chatguard_version_parts 1 CHATGUARD_VERSION_MINOR)
-set(CHATGUARD_VERSION_PATCH 0)
-set(CHATGUARD_MODEL_SHA256 "b841ec71cc9f7eee6ec0c97685c85293bb0671a023ff4110c24683b3e4a9cfd4")
-
 cmake_minimum_required(VERSION 3.21)
 
 if(TARGET chatguard_moderation)
     return() # already included by host; double-inclusion guard
 endif()
+
+# No version is hard-coded in source. Resolution order:
+#   1. explicit -DCHATGUARD_VERSION=X.Y (release CI passes the next tag)
+#   2. .chatguard-manifest.json in the synced host copy (written by sync)
+#   3. git tags in the canonical checkout (exact tag or next release)
+#   4. 0.0 for an unversioned source archive without git metadata
+function(_chatguard_parse_version_tags tags out_major out_minor)
+    set(_best_major -1)
+    set(_best_minor -1)
+    string(REPLACE "\n" ";" _tag_list "${tags}")
+    foreach(_tag IN LISTS _tag_list)
+        string(STRIP "${_tag}" _tag)
+        if(_tag MATCHES "^v([0-9]+)[.]([0-9])$")
+            set(_major "${CMAKE_MATCH_1}")
+            set(_minor "${CMAKE_MATCH_2}")
+            if(_major GREATER _best_major
+               OR (_major EQUAL _best_major AND _minor GREATER _best_minor))
+                set(_best_major "${_major}")
+                set(_best_minor "${_minor}")
+            endif()
+        endif()
+    endforeach()
+    set(${out_major} "${_best_major}" PARENT_SCOPE)
+    set(${out_minor} "${_best_minor}" PARENT_SCOPE)
+endfunction()
+
+set(CHATGUARD_VERSION "" CACHE STRING "ChatGuard version (major.minor); empty resolves from manifest or git tags")
+if(NOT CHATGUARD_VERSION STREQUAL "")
+    if(NOT CHATGUARD_VERSION MATCHES "^[0-9]+[.][0-9]$")
+        message(FATAL_ERROR "CHATGUARD_VERSION must be major.minor with one minor digit (got '${CHATGUARD_VERSION}')")
+    endif()
+else()
+    set(_cg_resolved_version "")
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.chatguard-manifest.json")
+        file(READ "${CMAKE_CURRENT_SOURCE_DIR}/.chatguard-manifest.json" _cg_manifest)
+        string(JSON _cg_manifest_version ERROR_VARIABLE _cg_json_error GET "${_cg_manifest}" chatguard_version)
+        if(NOT _cg_json_error AND _cg_manifest_version MATCHES "^[0-9]+[.][0-9]$")
+            set(_cg_resolved_version "${_cg_manifest_version}")
+        endif()
+    endif()
+    if(_cg_resolved_version STREQUAL "" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+        find_package(Git QUIET)
+        if(GIT_EXECUTABLE)
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" tag --points-at HEAD --list "v*"
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                OUTPUT_VARIABLE _cg_head_tags
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET)
+            _chatguard_parse_version_tags("${_cg_head_tags}" _cg_head_major _cg_head_minor)
+            if(_cg_head_major GREATER_EQUAL 0)
+                set(_cg_resolved_version "${_cg_head_major}.${_cg_head_minor}")
+            else()
+                execute_process(
+                    COMMAND "${GIT_EXECUTABLE}" tag --list "v*"
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                    OUTPUT_VARIABLE _cg_all_tags
+                    OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET)
+                _chatguard_parse_version_tags("${_cg_all_tags}" _cg_major _cg_minor)
+                if(_cg_major GREATER_EQUAL 0)
+                    if(_cg_minor GREATER_EQUAL 9)
+                        math(EXPR _cg_next_major "${_cg_major} + 1")
+                        set(_cg_resolved_version "${_cg_next_major}.0")
+                    else()
+                        math(EXPR _cg_next_minor "${_cg_minor} + 1")
+                        set(_cg_resolved_version "${_cg_major}.${_cg_next_minor}")
+                    endif()
+                endif()
+            endif()
+        endif()
+    endif()
+    if(_cg_resolved_version STREQUAL "")
+        set(_cg_resolved_version "0.0")
+    endif()
+    set(CHATGUARD_VERSION "${_cg_resolved_version}")
+endif()
+if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    set(CHATGUARD_VERSION "${CHATGUARD_VERSION}" PARENT_SCOPE)
+endif()
+
+string(REPLACE "." ";" _chatguard_version_parts "${CHATGUARD_VERSION}")
+list(GET _chatguard_version_parts 0 CHATGUARD_VERSION_MAJOR)
+list(GET _chatguard_version_parts 1 CHATGUARD_VERSION_MINOR)
+set(CHATGUARD_VERSION_PATCH 0)
+set(CHATGUARD_MODEL_SHA256 "b841ec71cc9f7eee6ec0c97685c85293bb0671a023ff4110c24683b3e4a9cfd4")
 
 if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     project(chatguard_moderation VERSION ${CHATGUARD_VERSION} LANGUAGES CXX)

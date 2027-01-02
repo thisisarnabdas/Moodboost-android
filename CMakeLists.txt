@@ -33,24 +33,89 @@
 # (EXISTS-guarded) and linked only if they define the expected targets.
 cmake_minimum_required(VERSION 3.21)
 
-set(MOODBOOST_ANDROID_VERSION_NAME "1.0" CACHE STRING "Moodboost Android version name (major.minor)")
-if(NOT MOODBOOST_ANDROID_VERSION_NAME MATCHES "^[0-9]+[.][0-9]$")
-    message(FATAL_ERROR "MOODBOOST_ANDROID_VERSION_NAME must be major.minor with one minor digit (got '${MOODBOOST_ANDROID_VERSION_NAME}')")
+# No version is hard-coded in source. An explicit
+# -DMOODBOOST_ANDROID_VERSION_NAME=X.Y (release CI passes the next tag)
+# wins; otherwise derive it from git tags in this checkout. 0.0 is the
+# unversioned source fallback.
+function(_moodboost_parse_version_tags tags out_major out_minor)
+    set(_best_major -1)
+    set(_best_minor -1)
+    string(REPLACE "\n" ";" _tag_list "${tags}")
+    foreach(_tag IN LISTS _tag_list)
+        string(STRIP "${_tag}" _tag)
+        if(_tag MATCHES "^v([0-9]+)[.]([0-9])$")
+            set(_major "${CMAKE_MATCH_1}")
+            set(_minor "${CMAKE_MATCH_2}")
+            if(_major GREATER _best_major
+               OR (_major EQUAL _best_major AND _minor GREATER _best_minor))
+                set(_best_major "${_major}")
+                set(_best_minor "${_minor}")
+            endif()
+        endif()
+    endforeach()
+    set(${out_major} "${_best_major}" PARENT_SCOPE)
+    set(${out_minor} "${_best_minor}" PARENT_SCOPE)
+endfunction()
+
+set(MOODBOOST_ANDROID_VERSION_NAME "" CACHE STRING "Moodboost Android version name (major.minor); empty resolves from git tags")
+if(NOT MOODBOOST_ANDROID_VERSION_NAME STREQUAL "")
+    if(NOT MOODBOOST_ANDROID_VERSION_NAME MATCHES "^[0-9]+[.][0-9]$")
+        message(FATAL_ERROR "MOODBOOST_ANDROID_VERSION_NAME must be major.minor with one minor digit (got '${MOODBOOST_ANDROID_VERSION_NAME}')")
+    endif()
+else()
+    set(_mb_resolved_version "")
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+        find_package(Git QUIET)
+        if(GIT_EXECUTABLE)
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" tag --points-at HEAD --list "v*"
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                OUTPUT_VARIABLE _mb_head_tags
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET)
+            _moodboost_parse_version_tags("${_mb_head_tags}" _mb_head_major _mb_head_minor)
+            if(_mb_head_major GREATER_EQUAL 0)
+                set(_mb_resolved_version "${_mb_head_major}.${_mb_head_minor}")
+            else()
+                execute_process(
+                    COMMAND "${GIT_EXECUTABLE}" tag --list "v*"
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                    OUTPUT_VARIABLE _mb_all_tags
+                    OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET)
+                _moodboost_parse_version_tags("${_mb_all_tags}" _mb_major _mb_minor)
+                if(_mb_major GREATER_EQUAL 0)
+                    if(_mb_minor GREATER_EQUAL 9)
+                        math(EXPR _mb_next_major "${_mb_major} + 1")
+                        set(_mb_resolved_version "${_mb_next_major}.0")
+                    else()
+                        math(EXPR _mb_next_minor "${_mb_minor} + 1")
+                        set(_mb_resolved_version "${_mb_major}.${_mb_next_minor}")
+                    endif()
+                endif()
+            endif()
+        endif()
+    endif()
+    if(_mb_resolved_version STREQUAL "")
+        set(_mb_resolved_version "0.0")
+    endif()
+    set(MOODBOOST_ANDROID_VERSION_NAME "${_mb_resolved_version}")
 endif()
+
 string(REPLACE "." ";" _mb_version_parts "${MOODBOOST_ANDROID_VERSION_NAME}")
 list(GET _mb_version_parts 0 _mb_version_major)
 list(GET _mb_version_parts 1 _mb_version_minor)
 math(EXPR _mb_version_code_default "${_mb_version_major} * 10 + ${_mb_version_minor}")
-set(MOODBOOST_ANDROID_VERSION_CODE ${_mb_version_code_default} CACHE STRING "Moodboost Android version code")
+if(_mb_version_code_default LESS 1)
+    set(_mb_version_code_default 1)
+endif()
+set(MOODBOOST_ANDROID_VERSION_CODE "${_mb_version_code_default}" CACHE STRING "Moodboost Android version code")
 
 project(MoodboostAndroid
     VERSION ${MOODBOOST_ANDROID_VERSION_NAME}
     DESCRIPTION "Private, offline-first mood/journal companion for Android"
     LANGUAGES C CXX
 )
-
-# Version name and code default to 1.0 / 10 above; CI overrides both cache
-# variables from the tag sequence on each main build.
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
